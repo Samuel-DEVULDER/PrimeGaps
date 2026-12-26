@@ -43,18 +43,27 @@ public class Machine {
 
 	public static void printCpuModel(PrintStream out) {
 		String os = System.getProperty("os.name").toLowerCase();
-		String[] cmd;
+		List<String[]> candidates = new ArrayList<>();
 		if (os.contains("linux"))
-			cmd = new String[] { "sh", "-c", "lscpu | grep -E 'Model name|L1|L2|L3'" };
+			candidates.add(new String[] { "sh", "-c", "lscpu | grep -E 'Model name|L1|L2|L3'" });
 		else if (os.contains("mac"))
-			cmd = new String[] { "sh", "-c", "sysctl -n machdep.cpu.brand_string" };
-		else // Windows
-			cmd = new String[] { "cmd", "/c", "wmic cpu get name,L2CacheSize,L3CacheSize" };
+			candidates.add(new String[] { "sh", "-c", "sysctl -n machdep.cpu.brand_string" });
+		else { // Windows: PowerShell CIM (WMIC removed on recent Win11), WMIC fallback
+			candidates.add(new String[] { "powershell", "-NoProfile", "-Command",
+					"Get-CimInstance Win32_Processor | Select-Object Name,L2CacheSize,L3CacheSize | Format-List" });
+			candidates.add(new String[] { "cmd", "/c", "wmic cpu get name,L2CacheSize,L3CacheSize" });
+		}
 
-		try {
-			Process proc = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-			new String(proc.getInputStream().readAllBytes()).lines().filter(l -> !l.isBlank()).forEach(out::println);
-		} catch (IOException ignore) {
+		for (String[] cmd : candidates) {
+			try {
+				Process proc = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+				String s = new String(proc.getInputStream().readAllBytes());
+				if (!s.isBlank()) {
+					s.lines().filter(l -> !l.isBlank()).forEach(out::println);
+					return;
+				}
+			} catch (IOException ignore) {
+			}
 		}
 	}
 
@@ -205,7 +214,7 @@ public class Machine {
 		private static final int ES_CONTINUOUS = 0x80000000;
 		private static final int ES_SYSTEM_REQUIRED = 0x00000001;
 
-		@SuppressWarnings("preview")
+		//@SuppressWarnings("preview")
 		private void initWindows() throws Exception {
 			if (winHandle != null)
 				return;
@@ -275,12 +284,12 @@ public class Machine {
 	/**
 	 * Detects the L2 cache size PER PHYSICAL CORE, in a cross-platform manner.
 	 *
-	 * Problem: on Windows, WMIC/PowerShell returns the *total* L2 (sum of all
+	 * Problem: on Windows, PowerShell CIM returns the *total* L2 (sum of all
 	 * cores), whereas on Linux/macOS, APIs usually return the per-core value. => We
 	 * always normalize to "per physical core".
 	 *
 	 * IMPORTANT: never use Runtime.getRuntime().availableProcessors() as a
-	 * substitute for physical core count — it returns logical threads (e.g. 28 on a
+	 * substitute for physical core count ï¿½ it returns logical threads (e.g. 28 on a
 	 * 20-core i7-13850HX with Hyper-Threading), which would produce a wrong
 	 * per-core value.
 	 */
@@ -298,8 +307,9 @@ public class Machine {
 		 * Returns the L2 cache size per physical core, in bytes. Uses the first
 		 * strategy that succeeds, in order: 1. Linux :
 		 * /sys/devices/system/cpu/cpu0/cache/ 2. macOS : sysctl hw.l2cachesize 3.
-		 * Windows: PowerShell Get-CimInstance Win32_Processor (preferred) 4. Windows:
-		 * wmic cpu get L2CacheSize,NumberOfCores (fallback) 5. Default: 512 KB
+		 * Windows: PowerShell Get-CimInstance Win32_Processor (WMIC cpu get
+		 * L2CacheSize,NumberOfCores is kept as a fallback for old Windows without
+		 * PowerShell) 4. Default: 512 KB
 		 *
 		 * The fallback NEVER uses availableProcessors() as a core count substitute,
 		 * because that returns logical threads, not physical cores.
@@ -351,11 +361,12 @@ public class Machine {
 		}
 
 		// -------------------------------------------------------------------------
-		// Windows: PowerShell (preferred) then WMIC (fallback)
+		// Windows: PowerShell CIM (preferred), WMIC fallback for old Windows
+		// without PowerShell.
 		//
 		// Both commands return NumberOfCores = physical cores only (e.g. 20 on an
 		// i7-13850HX: 14 P-cores + 6 E-cores), NOT logical threads (28 with HT).
-		// We must use that value — never availableProcessors() — to divide L2 total.
+		// We must use that value ï¿½ never availableProcessors() ï¿½ to divide L2 total.
 		// -------------------------------------------------------------------------
 		private static long windowsL2PerCore() throws Exception {
 			// WMIC is absent on recent Windows 11 builds => try PowerShell first
@@ -409,7 +420,7 @@ public class Machine {
 				return Long.parseLong(prop.trim()); // value is already per-core, in bytes
 			}
 			// com.sun.management.OperatingSystemMXBean only exposes RAM sizes, not cache.
-			// There is no standard JVM API for L2 cache size — give up and use the default.
+			// There is no standard JVM API for L2 cache size ï¿½ give up and use the default.
 			throw new Exception("No JVM L2 cache size property available (sun.cpu.l2.cache.size)");
 		}
 
@@ -536,10 +547,10 @@ public class Machine {
 		// --------------------------------------------------------------
 
 		private static final CpuModel[] CPU_TABLE = {
-				// Intel Core 2 (Conroe, Wolfdale, Kentsfield, Yorkfield) — no L3
-				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q9[456]00", 2L * 4096 * 1024, 0, 4), // 2×4MB L2
-				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q8[34]00", 2L * 2048 * 1024, 0, 4), // 2×2MB L2
-				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q6[567]00", 2L * 4096 * 1024, 0, 4), // 2×4MB L2
+				// Intel Core 2 (Conroe, Wolfdale, Kentsfield, Yorkfield) ï¿½ no L3
+				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q9[456]00", 2L * 4096 * 1024, 0, 4), // 2ï¿½4MB L2
+				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q8[34]00", 2L * 2048 * 1024, 0, 4), // 2ï¿½2MB L2
+				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q6[567]00", 2L * 4096 * 1024, 0, 4), // 2ï¿½4MB L2
 				new CpuModel("(?i)Core\\s*2\\s*Quad.*Q6600", 2L * 4096 * 1024, 0, 4),
 				new CpuModel("(?i)Core\\s*2\\s*Duo.*E8[456]00", 1L * 6144 * 1024, 0, 2), // 6MB shared L2
 				new CpuModel("(?i)Core\\s*2\\s*Duo.*E[67]0[012]0", 1L * 4096 * 1024, 0, 2), // 4MB shared L2
@@ -552,9 +563,9 @@ public class Machine {
 				new CpuModel("(?i)Core\\s*2\\s*Solo", 1L * 2048 * 1024, 0, 1), // mobile single
 				new CpuModel("(?i)Core\\s*2", 1L * 2048 * 1024, 0, 2), // generic fallback
 
-				// Intel Pentium 4 / Pentium D / Celeron D — no L3
-				new CpuModel("(?i)Pentium\\s*D.*9[01][234]0", 2L * 2048 * 1024, 0, 2), // 2×2MB
-				new CpuModel("(?i)Pentium\\s*D.*8[234]0", 2L * 1024 * 1024, 0, 2), // 2×1MB
+				// Intel Pentium 4 / Pentium D / Celeron D ï¿½ no L3
+				new CpuModel("(?i)Pentium\\s*D.*9[01][234]0", 2L * 2048 * 1024, 0, 2), // 2ï¿½2MB
+				new CpuModel("(?i)Pentium\\s*D.*8[234]0", 2L * 1024 * 1024, 0, 2), // 2ï¿½1MB
 				new CpuModel("(?i)Pentium\\s*D.*8[23]0", 2L * 1024 * 1024, 0, 2),
 				new CpuModel("(?i)Pentium\\s*D", 2L * 1024 * 1024, 0, 2),
 				new CpuModel("(?i)Pentium\\s*4.*6[234]0", 1L * 2048 * 1024, 0, 1), // 2MB L2 Prescott
@@ -565,13 +576,13 @@ public class Machine {
 				new CpuModel("(?i)Celeron\\s*D", 1L * 256 * 1024, 0, 1),
 				new CpuModel("(?i)Celeron", 1L * 128 * 1024, 0, 1),
 
-				// AMD Athlon 64 / X2 / FX — no L3
+				// AMD Athlon 64 / X2 / FX ï¿½ no L3
 				new CpuModel("(?i)Athlon\\s*64\\s*FX.*7[12]", 1L * 1024 * 1024, 0, 2), // FX-70 dual
 				new CpuModel("(?i)Athlon\\s*64\\s*FX.*6[012]", 1L * 1024 * 1024, 0, 1), // FX-60 single
 				new CpuModel("(?i)Athlon\\s*64\\s*FX.*5[57]", 1L * 1024 * 1024, 0, 1), // FX-55/57
 				new CpuModel("(?i)Athlon\\s*64\\s*FX.*53", 1L * 1024 * 1024, 0, 1),
 				new CpuModel("(?i)Athlon\\s*64\\s*FX", 1L * 1024 * 1024, 0, 1),
-				new CpuModel("(?i)Athlon\\s*64\\s*X2\\s*4[456]00", 2L * 512 * 1024, 0, 2), // 2×512KB
+				new CpuModel("(?i)Athlon\\s*64\\s*X2\\s*4[456]00", 2L * 512 * 1024, 0, 2), // 2ï¿½512KB
 				new CpuModel("(?i)Athlon\\s*64\\s*X2\\s*3[456]00", 2L * 512 * 1024, 0, 2),
 				new CpuModel("(?i)Athlon\\s*64\\s*X2\\s*2[456]00", 2L * 256 * 1024, 0, 2),
 				new CpuModel("(?i)Athlon\\s*64\\s*X2\\s*1[456]00", 2L * 256 * 1024, 0, 2),
@@ -587,7 +598,7 @@ public class Machine {
 				new CpuModel("(?i)Athlon\\s*64", 1L * 512 * 1024, 0, 1),
 				new CpuModel("(?i)Sempron", 1L * 256 * 1024, 0, 1),
 
-				// AMD Phenom / Phenom II — WITH L3 (first AMD with L3)
+				// AMD Phenom / Phenom II ï¿½ WITH L3 (first AMD with L3)
 				new CpuModel("(?i)Phenom\\s*II\\s*X4\\s*9[567]0", 4L * 512 * 1024, 1L * 6144 * 1024, 4),
 				new CpuModel("(?i)Phenom\\s*II\\s*X4\\s*8[456]0", 4L * 512 * 1024, 1L * 4096 * 1024, 4),
 				new CpuModel("(?i)Phenom\\s*II\\s*X4\\s*9[01]0", 4L * 512 * 1024, 1L * 6144 * 1024, 4),
@@ -604,7 +615,7 @@ public class Machine {
 				new CpuModel("(?i)Phenom\\s*X4", 4L * 512 * 1024, 1L * 2048 * 1024, 4),
 				new CpuModel("(?i)Phenom", 3L * 512 * 1024, 1L * 2048 * 1024, 3),
 
-				// Intel Core i3/i5/i7 (Nehalem to Sandy Bridge) — WITH L3
+				// Intel Core i3/i5/i7 (Nehalem to Sandy Bridge) ï¿½ WITH L3
 				new CpuModel("(?i)Core\\s*i7.*9[2345]0", 4L * 256 * 1024, 1L * 8192 * 1024, 4), // 920-960
 				new CpuModel("(?i)Core\\s*i7.*8[456]0", 4L * 256 * 1024, 1L * 8192 * 1024, 4), // 860-870
 				new CpuModel("(?i)Core\\s*i7.*7[678]0", 4L * 256 * 1024, 1L * 8192 * 1024, 4), // 760-780
@@ -678,7 +689,7 @@ public class Machine {
 
 			// Pure-Java empirical fallback if all OS methods failed
 			if (l2 == 0 && l3 == 0) {
-				System.out.println("[WARN] OS detection failed — switching to empirical fallback");
+				System.out.println("[WARN] OS detection failed ï¿½ switching to empirical fallback");
 				long[] fallback = heuristicFallback();
 				l2 = fallback[0];
 				l3 = fallback[1];
@@ -719,16 +730,18 @@ public class Machine {
 			String os = System.getProperty("os.name", "").toLowerCase();
 
 			if (os.contains("win")) {
-				String wmic = exec("wmic", "cpu", "get", "Name", "/format:value");
-				if (wmic != null) {
-					Matcher m = Pattern.compile("Name=(.+)").matcher(wmic);
-					if (m.find())
-						return m.group(1).trim();
-				}
+				// PowerShell CIM first (WMIC is removed on recent Windows 11 builds);
+				// WMIC kept as fallback for old Windows without PowerShell.
 				String ps = exec("powershell", "-NoProfile", "-Command",
 						"Get-CimInstance Win32_Processor | Select-Object Name | Format-List");
 				if (ps != null) {
 					Matcher m = Pattern.compile("Name\\s*:\\s*(.+)").matcher(ps);
+					if (m.find())
+						return m.group(1).trim();
+				}
+				String wmic = exec("wmic", "cpu", "get", "Name", "/format:value");
+				if (wmic != null) {
+					Matcher m = Pattern.compile("Name=(.+)").matcher(wmic);
 					if (m.find())
 						return m.group(1).trim();
 				}
@@ -836,32 +849,33 @@ public class Machine {
 		// --------------------------------------------------------------
 
 		/**
-		 * Detects L2 and L3 on Windows via WMIC or PowerShell fallback.
+		 * Detects L2 and L3 on Windows via PowerShell CIM, with a WMIC fallback for old
+		 * Windows without PowerShell (WMIC is removed on recent Windows 11 builds).
 		 */
 		private long[] detectWindows() {
 			long l2 = 0;
 			long l3 = 0;
 
-			// Primary: WMIC (present on Windows 10/11)
-			String wmic = exec("wmic", "cpu", "get", "L2CacheSize,L3CacheSize", "/format:value");
-			if (wmic != null) {
-				Matcher m = Pattern.compile("L2CacheSize=(\\d+)").matcher(wmic);
+			// Primary: PowerShell CIM (present on all Windows since 7)
+			String ps = exec("powershell", "-NoProfile", "-Command",
+					"Get-CimInstance Win32_Processor | Select-Object L2CacheSize,L3CacheSize | Format-List");
+			if (ps != null) {
+				Matcher m = Pattern.compile("L2CacheSize\\s*:\\s*(\\d+)").matcher(ps);
 				if (m.find())
 					l2 = Long.parseLong(m.group(1)) * 1024;
-				m = Pattern.compile("L3CacheSize=(\\d+)").matcher(wmic);
+				m = Pattern.compile("L3CacheSize\\s*:\\s*(\\d+)").matcher(ps);
 				if (m.find())
 					l3 = Long.parseLong(m.group(1)) * 1024;
 			}
 
-			// Fallback: PowerShell (for newer Windows where WMIC is removed)
+			// Fallback: WMIC (older Windows without PowerShell)
 			if (l2 == 0 && l3 == 0) {
-				String ps = exec("powershell", "-NoProfile", "-Command",
-						"Get-CimInstance Win32_Processor | Select-Object L2CacheSize,L3CacheSize | Format-List");
-				if (ps != null) {
-					Matcher m = Pattern.compile("L2CacheSize\\s*:\\s*(\\d+)").matcher(ps);
+				String wmic = exec("wmic", "cpu", "get", "L2CacheSize,L3CacheSize", "/format:value");
+				if (wmic != null) {
+					Matcher m = Pattern.compile("L2CacheSize=(\\d+)").matcher(wmic);
 					if (m.find())
 						l2 = Long.parseLong(m.group(1)) * 1024;
-					m = Pattern.compile("L3CacheSize\\s*:\\s*(\\d+)").matcher(ps);
+					m = Pattern.compile("L3CacheSize=(\\d+)").matcher(wmic);
 					if (m.find())
 						l3 = Long.parseLong(m.group(1)) * 1024;
 				}
