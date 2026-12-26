@@ -1,12 +1,12 @@
 package primegap.sieve.wheel;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 import primegap.sieve.AbstractSlidingWindowSieve;
 import primegap.sieve.SieveGap;
+import primegap.util.math.UInt;
 
 /**
  * SieveGap implementation using wheel factorization to skip candidates
@@ -260,7 +260,7 @@ public abstract class AbstractWheelSieveGap extends SieveGap {
 
 		private String name;
 
-		protected void markMultiplesOf(BigInteger start, long tab[], BigInteger p) {
+		protected void markMultiplesOf(UInt start, long tab[], UInt p) {
 			long num;
 			long pLong;
 
@@ -272,9 +272,17 @@ public abstract class AbstractWheelSieveGap extends SieveGap {
 					num = pLong - num;
 				if (num >= windowRange)
 					return;
+			} else if (p.bitLength() <= 64) {
+				// Find offset to first multiple of p >= start without the big-integer fallback
+				pLong = p.longValue();
+				long r = start.mod(pLong);
+				num = r == 0L ? 0L : pLong - r;
+				// n = 0..p-1
+				if (Long.compareUnsigned(num, windowRange) >= 0)
+					return;
 			} else {
 				// Find offset to first multiple of p >= start
-				BigInteger n = start.remainder(p);
+				UInt n = start.remainder(p);
 				if (n.signum() > 0)
 					n = p.subtract(n);
 				// n = 0..p-1

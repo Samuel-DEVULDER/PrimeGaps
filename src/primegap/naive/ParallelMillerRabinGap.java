@@ -1,9 +1,8 @@
 package primegap.naive;
 
-import java.math.BigInteger;
-
 import primegap.IterativePrimeGap;
 import primegap.util.MillerRabin;
+import primegap.util.math.UInt;
 
 /**
  * This implementation uses a parallelized version of the Miller-Rabin primality
@@ -15,8 +14,8 @@ import primegap.util.MillerRabin;
  */
 public class ParallelMillerRabinGap extends IterativePrimeGap {
 	@Override
-	protected BigInteger nextPrimeImpl(BigInteger N) {
-		BigInteger P = N.add(N.testBit(0) ? TWO : ONE);
+	protected UInt nextPrimeImpl(UInt N) {
+		UInt P = N.add(N.testBit(0) ? TWO : ONE);
 		if (P.equals(cache[0]))
 			return cache[1];
 		cache[0] = P;
@@ -26,10 +25,12 @@ public class ParallelMillerRabinGap extends IterativePrimeGap {
 		return P;
 	}
 
-	private BigInteger cache[] = new BigInteger[2];
+	private UInt cache[] = new UInt[2];
 
-	public boolean isPrime(BigInteger N) {
-		var ok = MillerRabin.instance.isPrime(N, MILLER_RABIN_PASSES, true);
+	public boolean isPrime(UInt N) {
+		var ok = N.bitLength() <= 63 //
+				? MillerRabin.instance.isPrime(N.longValue(), true) //
+				: MillerRabin.instance.isPrime(N.toBigInteger(), MILLER_RABIN_PASSES, true);
 
 		// assert ok == N.isProbablePrime(10) : "ok=" + ok + " " +
 		// N.isProbablePrime(10);

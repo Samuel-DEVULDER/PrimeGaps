@@ -1,6 +1,5 @@
 package primegap.naive;
 
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -11,6 +10,7 @@ import jdk.incubator.vector.VectorOperators;
 import jdk.incubator.vector.VectorOperators.Comparison;
 import jdk.incubator.vector.VectorSpecies;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 /**
  * SIMDRemainderGap implements a prime gap finder using wheel factorization and
@@ -32,7 +32,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 	 * divisibility by small primes, allowing for efficient filtering of composite
 	 * candidates.
 	 */
-	static public abstract class Wheel implements Supplier<BigInteger> {
+	static public abstract class Wheel implements Supplier<UInt> {
 		Comparison UNSIGNED_GE = Java.SIMD.UNSIGNED_GE;
 
 		// ================= STATIC WHEEL =================
@@ -46,7 +46,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 		protected static final VectorSpecies<Byte> B_SPEC = ByteVector.SPECIES_512;
 
 		protected static final ByteVector B_PRIMES;
-		protected static final BigInteger WHEEL_THRESHOLD;
+		protected static final UInt WHEEL_THRESHOLD;
 
 		static {
 			COPRIMES = new ArrayList<>();
@@ -64,16 +64,14 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 				ratio = 0.5;
 				while (p + maxInc <= 255) {
 					primes.add(p);
-					p = BigInteger.valueOf(p).nextProbablePrime().intValue();
+					p = nextPrime(p);
 				}
 
 				wheel = primes.removeFirst();
 				while (primes.size() > B_SPEC.length()) {
-					BigInteger w = BigInteger.valueOf(wheel);
-					BigInteger t = BigInteger.valueOf(primes.getFirst());
-					w = w.multiply(t);
-					if (w.bitLength() <= 16) { // avoid too big wheels
-						wheel = w.intValue();
+					long w = (long) wheel * primes.getFirst();
+					if (w <= 0xFFFFL) { // bitLength() <= 16: avoid too big wheels
+						wheel = (int) w;
 						ratio *= (1 - 1 / primes.removeFirst().doubleValue());
 					} else
 						break;
@@ -115,7 +113,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 			STEPS = steps;
 			NUM_STEPS = steps.length;
 			MAX_INCREMENT = maxInc;
-			WHEEL_THRESHOLD = BigInteger.valueOf(primes.getLast());
+			WHEEL_THRESHOLD = UInt.of(primes.getLast());
 
 			byte[] bArr = new byte[B_SPEC.length()];
 			for (int i = 0; i < B_SPEC.length(); ++i) {
@@ -126,7 +124,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 		}
 
 		// ================= INSTANCE STATE =================
-		protected BigInteger P;
+		protected UInt P;
 		protected int steps_idx;
 		protected int delta;
 		protected ByteVector bVec;
@@ -134,7 +132,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 //		protected double avg, avg2; // running average of delta
 
 		// ================= CONSTRUCTOR =================
-		protected Wheel(BigInteger start) {
+		protected Wheel(UInt start) {
 			if (start == null)
 				throw new IllegalArgumentException("start cannot be null");
 
@@ -143,7 +141,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 
 			this.P = start;
 
-			int rWheel = P.mod(BigInteger.valueOf(WHEEL_SIZE)).intValue();
+			int rWheel = (int) P.mod(WHEEL_SIZE);
 			int idx = 0;
 			while (idx < NUM_STEPS && COPRIMES.get(idx) < rWheel)
 				++idx;
@@ -159,7 +157,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 
 			byte[] bInit = new byte[B_SPEC.length()];
 			for (int i = 0; i < B_SPEC.length(); ++i)
-				bInit[i] = P.remainder(BigInteger.valueOf(B_PRIMES.lane(i) & 0xFFL)).byteValue();
+				bInit[i] = (byte) P.mod(B_PRIMES.lane(i) & 0xFFL);
 
 			bVec = ByteVector.fromArray(B_SPEC, bInit, 0);
 
@@ -188,14 +186,29 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 			return a;
 		}
 
+		private static int nextPrime(int n) {
+			for (int candidate = n + 1;; candidate++)
+				if (isPrime(candidate))
+					return candidate;
+		}
+
+		private static boolean isPrime(int n) {
+			if (n < 2)
+				return false;
+			for (int d = 2; d * d <= n; d++)
+				if (n % d == 0)
+					return false;
+			return true;
+		}
+
 		static long start = System.currentTimeMillis();
 		static long timeout = start + 5 * 60_000;
 
 		@Override
-		public BigInteger get() {
+		public UInt get() {
 			while (isComposite())
 				advance();
-			P = P.add(BigInteger.valueOf(delta));
+			P = delta >= 0 ? P.add(delta) : P.subtract(-(long) delta);
 //			if (cnt % 100000 == 0) {
 //				long t = System.currentTimeMillis();
 //				if (t > timeout) {
@@ -220,7 +233,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 	 * ForwardBranch advances the candidate by following the steps in a forward
 	 */
 	static public class ForwardBranch extends Wheel {
-		public ForwardBranch(BigInteger start) {
+		public ForwardBranch(UInt start) {
 			super(start);
 		}
 
@@ -240,7 +253,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 	 * direction, effectively generating candidates in reverse order.
 	 */
 	static public class BackwardBranch extends Wheel {
-		public BackwardBranch(BigInteger start) {
+		public BackwardBranch(UInt start) {
 			super(start);
 		}
 
@@ -260,7 +273,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 	 * direction, but uses modulo arithmetic to wrap around the steps array.
 	 */
 	static public class ForwardModulo extends Wheel {
-		public ForwardModulo(BigInteger start) {
+		public ForwardModulo(UInt start) {
 			super(start);
 		}
 
@@ -278,7 +291,7 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 	 * direction, but uses modulo arithmetic to wrap around the steps array.
 	 */
 	static public class BackwardModulo extends Wheel {
-		public BackwardModulo(BigInteger start) {
+		public BackwardModulo(UInt start) {
 			super(start);
 		}
 
@@ -293,14 +306,14 @@ public class SIMDWheelGap extends ParallelMillerRabinGap {
 
 	ForwardBranch prevSupplier;
 
-	Supplier<BigInteger> candidates(BigInteger N) {
+	Supplier<UInt> candidates(UInt N) {
 		if (prevSupplier != null && prevSupplier.P.equals(N))
 			return prevSupplier;
 		return prevSupplier = new ForwardBranch(N);
 	}
 
 	@Override
-	protected BigInteger nextPrimeImpl(BigInteger N) {
+	protected UInt nextPrimeImpl(UInt N) {
 		if (N.compareTo(Wheel.WHEEL_THRESHOLD) <= 0)
 			return super.nextPrimeImpl(N);
 		return Stream.generate(candidates(N))//

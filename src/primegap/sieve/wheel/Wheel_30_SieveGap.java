@@ -1,8 +1,7 @@
 package primegap.sieve.wheel;
 
-import java.math.BigInteger;
-
 import primegap.sieve.AbstractSlidingWindowSieve;
+import primegap.util.math.UInt;
 
 /**
  * SieveGap implementation using a wheel of size 30.
@@ -76,7 +75,7 @@ public class Wheel_30_SieveGap extends AbstractWheelSieveGap {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 

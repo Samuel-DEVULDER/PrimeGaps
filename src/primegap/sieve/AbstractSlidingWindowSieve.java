@@ -1,6 +1,5 @@
 package primegap.sieve;
 
-import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.NoSuchElementException;
@@ -9,8 +8,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import primegap.util.IncreasingBigIntegers;
+import primegap.util.IncreasingUInts;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 /**
  * This abstract class defines the core logic of a sliding window sieve, while
@@ -30,7 +30,7 @@ import primegap.util.Java;
  * Subclasses can override methods to implement specific optimizations such as
  * wheel factorization or SIMD-friendly layouts.
  */
-public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger> {
+public abstract class AbstractSlidingWindowSieve implements Supplier<UInt> {
 	/**
 	 * bootstraps the sieve by setting the initial window start and pending
 	 * iterator. Should be called by the "final" constructor once everything else is
@@ -55,12 +55,12 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	 * 
 	 * @param p an odd prime number
 	 */
-	abstract protected void markMultiplesOf(BigInteger start, long tab[], BigInteger prime);
+	abstract protected void markMultiplesOf(UInt start, long tab[], UInt prime);
 
 	final public SieveGap sieve;
 
 	/** Collection of all discovered primes, maintained in sorted order */
-	public final IncreasingBigIntegers primes;
+	public final IncreasingUInts primes;
 
 	/** Bit-packed array representing odd prime candidates in the current window */
 	public final int tabLen; // do not use tab.length directly since it may be adapted for wheel alignment or
@@ -69,33 +69,33 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 
 	/** Number of odd candidates represented */
 	protected final int windowSize;
-	final BigInteger windowSize_bigint; // BigInteger version of windowSize for easy calculations
+	final UInt windowSize_bigint; // UInt version of windowSize for easy calculations
 
 	/** Real range covered by the window */
 	protected final long windowRange;
-	protected final BigInteger windowRange_bigint; // BigInteger version of windowRange for easy calculations
+	protected final UInt windowRange_bigint; // UInt version of windowRange for easy calculations
 
 	protected final int primesPerLong; // how many primes in 64bits
 
-	/** BigInteger versions of windowSize and windowRange for easy calculations */
-	static BigInteger v(long l) {
-		return BigInteger.valueOf(l);
+	/** UInt versions of windowSize and windowRange for easy calculations */
+	static UInt v(long l) {
+		return UInt.of(l);
 	}
 
-	/** BigInteger constants for convenience */
-	static final BigInteger ZERO = v(0);
-	static final BigInteger ONE = v(1);
-	static final BigInteger TWO = v(2);
-	static final BigInteger THREE = v(3);
+	/** UInt constants for convenience */
+	static final UInt ZERO = v(0);
+	static final UInt ONE = v(1);
+	static final UInt TWO = v(2);
+	static final UInt THREE = v(3);
 
 	/** First odd number in the current window */
-	protected BigInteger start;
+	protected UInt start;
 
 	/* sqrt(start+windowRange) */
-	protected BigInteger limit;
+	protected UInt limit;
 
 	/** last returned prime */
-	protected BigInteger lastPrime = TWO;
+	protected UInt lastPrime = TWO;
 
 	/** do we need to continue marking next primes */
 	protected boolean doMarking = true;
@@ -105,7 +105,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	protected AbstractSlidingWindowSieve(SieveGap sieve, int size, long range, boolean doubleBuffer) {
 		this.sieve = sieve;
 
-		this.primes = new IncreasingBigIntegers(1 << 24, 896779142 / 2 / 2 / 2); // 16Mb
+		this.primes = new IncreasingUInts(1 << 24, 896779142 / 2 / 2 / 2); // 16Mb
 
 		this.windowSize = size * 64; // Number of bits/odd numbers
 		this.windowRange = range; // Actual consecutive numbers covered
@@ -114,7 +114,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		this.tab = newTab(this.tabLen = size);
 		this.prefetch = doubleBuffer ? new NextWindowRunnable(this.tabLen) : null;
 
-		this.primesPerLong = windowRange_bigint.shiftLeft(6).divide(windowSize_bigint).intValueExact();
+		this.primesPerLong = (int) ((range * 64L) / windowSize);
 	}
 
 	// -------------------------------------------------------------------
@@ -142,7 +142,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		return primes.sizeLong();
 	}
 
-	public BigInteger getLastPrime() {
+	public UInt getLastPrime() {
 		return lastPrime;
 	}
 
@@ -153,7 +153,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	 * @param start the starting position (will be adjusted to next odd if even)
 	 */
 	// Ensure start is odd
-	synchronized public void setStart(BigInteger start) {
+	synchronized public void setStart(UInt start) {
 		// if (start.testBit(0)) {
 		this.start = start;
 		// } else {
@@ -178,7 +178,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	}
 
 	synchronized protected void periodicInfo() {
-		if (periodic_start != start) {
+		if (periodic_start == null || !periodic_start.equals(start)) {
 			periodic_start = start;
 			long time_ms = System.currentTimeMillis();
 			if (time_ms >= periodicHook_timeout) {
@@ -197,9 +197,9 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	}
 
 	private long periodicHook_time = System.currentTimeMillis(), periodicHook_timeout = periodicHook_time;
-	private BigInteger periodic_start = null;
+	private UInt periodic_start = null;
 
-	protected void markMultiplesOf(BigInteger P) {
+	protected void markMultiplesOf(UInt P) {
 		markMultiplesOf(start, tab, P);
 	}
 
@@ -210,7 +210,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		doMarkAllMultiples(start, tab, primes, limit);
 	}
 
-	protected void doMarkAllMultiples(BigInteger start, long[] tab, IncreasingBigIntegers primes, BigInteger limit) {
+	protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
 		fillTab(tab, 0);
 		assert Java.dbgTic();
 		primes.upTo(limit).forEach(p -> markMultiplesOf(start, tab, p));
@@ -264,7 +264,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	public PrimitiveIterator.OfInt pending = EMPTY;
 
 	/**
-	 * Returns the next prime number. Implements Supplier&lt;BigInteger&gt;.
+	 * Returns the next prime number. Implements Supplier&lt;UInt&gt;.
 	 * <p>
 	 * If the current window is exhausted, slides the window forward by windowRange
 	 * and continues. Each discovered prime is added to the shared primes collection
@@ -274,7 +274,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 	 * @return the next prime number
 	 */
 	@Override
-	public BigInteger get() {
+	public UInt get() {
 		int k;
 
 		if (pending.hasNext()) {
@@ -290,7 +290,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		}
 
 		// Convert bit position to actual odd number: start + 2*k
-		BigInteger prime = start.add(v(bitposToNum(k)));
+		UInt prime = start.add(bitposToNum(k));
 		// System.err.println("Candidate bit=" + k + ", num=" + bitposToNum(k) + ",
 		// prime=" + prime + " (rem="
 		// + prime.mod(v(30)) + ")");
@@ -326,7 +326,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		CompletableFuture<Void> nextWindowFuture = null;
 
 		long[] nextTab;
-		BigInteger currStart, nextStart, limit;
+		UInt currStart, nextStart, limit;
 
 		NextWindowRunnable(int size) {
 			nextTab = newTab(size);
@@ -357,13 +357,13 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 			return ret;
 		}
 
-		boolean ready(BigInteger start) {
+		boolean ready(UInt start) {
 			if (!start.equals(this.currStart)) {
 				this.currStart = start;
 				this.nextStart = start.add(windowRange_bigint);
 				this.limit = nextStart.add(windowRange_bigint).sqrt();
 			}
-			BigInteger last = primes.getLast();
+			UInt last = primes.getLast();
 			return last != null && last.compareTo(limit) >= 0;
 		}
 
@@ -373,7 +373,7 @@ public abstract class AbstractSlidingWindowSieve implements Supplier<BigInteger>
 		}
 	}
 
-	public BigInteger fastForward(BigInteger P, int gap, Consumer<Integer> count) {
+	public UInt fastForward(UInt P, int gap, Consumer<Integer> count) {
 		if (primes.isFull() && last_tab != 0L) {
 //			long l = 18_146_471_706_627L;
 //			if (primes.isFull() && start.longValue() < l) {

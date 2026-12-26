@@ -1,7 +1,6 @@
 package primegap.sieve;
 
 import java.io.PrintStream;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -10,6 +9,7 @@ import primegap.IterativePrimeGap;
 import primegap.util.Machine;
 import primegap.util.Machine.CacheDetector.CacheInfo;
 import primegap.util.NullStream;
+import primegap.util.math.UInt;
 
 /**
  * This implementation uses a sliding window sieve to find the next prime after
@@ -91,11 +91,11 @@ public class SieveGap extends IterativePrimeGap {
 	}
 
 	@Override
-	protected BigInteger nextPrimeImpl(BigInteger N) {
+	protected UInt nextPrimeImpl(UInt N) {
 		if (supplier == null)
 			return null;
-		BigInteger Q = supplier.getLastPrime();
-		while (Q == null || Q == N || Q.compareTo(N) <= 0) {
+		UInt Q = supplier.getLastPrime();
+		while (Q == null || Q.compareTo(N) <= 0) {
 			Q = supplier.get();
 		}
 		return Q;
@@ -219,7 +219,7 @@ public class SieveGap extends IterativePrimeGap {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 
@@ -239,7 +239,7 @@ public class SieveGap extends IterativePrimeGap {
 		}
 	}
 	
-	protected GapInfo newGapInfo(BigInteger prime, int gap) {
+	protected GapInfo newGapInfo(UInt prime, int gap) {
 		return new GapInfo(prime, gap, gapCounts!=null || !supplier.primes.isFull());
 	}
 

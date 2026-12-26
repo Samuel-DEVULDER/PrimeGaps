@@ -2,13 +2,13 @@ package primegap.sieve.parallel;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.math.BigInteger;
 import java.util.stream.IntStream;
 
 import primegap.sieve.SieveGap;
 import primegap.sieve.SlidingWindowSieve;
-import primegap.util.IncreasingBigIntegers;
+import primegap.util.IncreasingUInts;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 /**
  * This classes mark all prime multiples in parallel thread. Atomicity is
@@ -39,7 +39,7 @@ public class ParallelPrimesSieve extends SlidingWindowSieve {
 	}
 
 	@Override
-	protected void doMarkAllMultiples(BigInteger start, long[] tab, IncreasingBigIntegers primes, BigInteger limit) {
+	protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
 		fillTab(tab, 0);
 		if (primes.isEmpty())
 			return;
@@ -47,11 +47,11 @@ public class ParallelPrimesSieve extends SlidingWindowSieve {
 		assert Java.dbgTic();
 
 		// known = primes.stream().takeWhile(p -> p.compareTo(limit) <=
-		// 0).toArray(BigInteger[]::new);
+		// 0).toArray(UInt[]::new);
 		// var b = known.length;
 
 		var col = primes.upTo(limit);
-		var array = col.toArray(IncreasingBigIntegers.EMPTY);
+		var array = col.toArray(IncreasingUInts.EMPTY);
 
 		@SuppressWarnings("unused")
 		var stream = false ? IntStream.range(0, col.size()) : Java.shuffledRange(0, col.size());

@@ -1,9 +1,8 @@
 package primegap.sieve.parallel;
 
-import java.math.BigInteger;
-
 import primegap.sieve.AbstractSlidingWindowSieve;
 import primegap.sieve.SieveGap;
+import primegap.util.math.UInt;
 
 public class ParallelPrimesSieveGap extends SieveGap.Parallel {
 	@Override
@@ -32,7 +31,7 @@ public class ParallelPrimesSieveGap extends SieveGap.Parallel {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 

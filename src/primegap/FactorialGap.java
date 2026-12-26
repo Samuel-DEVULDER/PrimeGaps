@@ -3,6 +3,8 @@ package primegap;
 import java.math.BigInteger;
 import java.util.stream.IntStream;
 
+import primegap.util.math.UInt;
+
 /**
  * This implementation finds the next prime after n! + 2, where n is the gap
  * size. This is based on the fact that for any integer n > 1, n! + 2 is not
@@ -12,12 +14,12 @@ import java.util.stream.IntStream;
 public class FactorialGap extends AbstractPrimeGap {
 
 	BigInteger factorial(int n) {
-		return IntStream.range(2, n + 1).mapToObj(AbstractPrimeGap::v).reduce(BigInteger.ONE, BigInteger::multiply);
+		return IntStream.range(2, n + 1).mapToObj(BigInteger::valueOf).reduce(BigInteger.ONE, BigInteger::multiply);
 	}
 
 	@Override
-	protected BigInteger find(int gap, BigInteger P) {
-		return prevPrime(factorial(gap).add(v(2)));
+	protected UInt find(int gap, UInt P) {
+		return prevPrime(UInt.of(factorial(gap)).add(2L));
 	}
 
 	public static void main(String[] args) {

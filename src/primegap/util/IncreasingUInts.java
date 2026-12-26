@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.ref.Cleaner;
 import java.lang.ref.SoftReference;
-import java.math.BigInteger;
 import java.util.AbstractCollection;
 import java.util.AbstractList;
 import java.util.ArrayList;
@@ -15,8 +14,10 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
+import primegap.util.math.UInt;
+
 /**
- * This class implements a collection of increasing BigIntegers that are stored
+ * This class implements a collection of increasing UInts that are stored
  * in a temporary file on disk. The integers are stored as deltas from the
  * previous integer, using a variable-length encoding to save space. The class
  * provides methods to add integers to the collection and to iterate over the
@@ -30,7 +31,7 @@ import java.util.List;
  * consuming a lot of memory, making it suitable for applications that need to
  * store and process large sets of integers that may not fit in memory.
  */
-public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implements Collection<BigInteger> {
+public class IncreasingUInts extends AbstractCollection<UInt> implements Collection<UInt> {
 	private static final Cleaner CLEANER = Cleaner.create();
 
 	private static class CleanupState implements Runnable {
@@ -68,19 +69,19 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 	final byte[] buffer;
 	int index;
 
-	BigInteger last, first;
+	UInt last, first;
 	final long LIMIT;
 	long size;
 
-	public BigInteger getFirst() {
+	public UInt getFirst() {
 		return first;
 	}
 
-	public BigInteger getLast() {
+	public UInt getLast() {
 		return last;
 	}
 
-	public IncreasingBigIntegers(int size, long limit) {
+	public IncreasingUInts(int size, long limit) {
 		try {
 			dbFile = File.createTempFile("gap", ".primes");
 			dbFile.deleteOnExit();
@@ -97,11 +98,11 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		CLEANER.register(this, cl);
 	}
 
-	public IncreasingBigIntegers(int size) {
+	public IncreasingUInts(int size) {
 		this(size, Integer.MAX_VALUE);
 	}
 
-	public IncreasingBigIntegers(Collection<BigInteger> col) throws IOException {
+	public IncreasingUInts(Collection<UInt> col) throws IOException {
 		this(4096);
 		col.stream().sorted().distinct().forEach(this::add);
 	}
@@ -134,7 +135,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		return size == LIMIT;
 	}
 
-	static final BigInteger ONE_TWO_SEVEN = BigInteger.valueOf(127);
+	static final UInt ONE_TWO_SEVEN = UInt.of(127);
 
 	void pushByte(int b) throws IOException {
 		buffer[index++] = (byte) b;
@@ -147,10 +148,10 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		}
 	}
 
-	void push(BigInteger n) throws IOException {
+	void push(UInt n) throws IOException {
 		int len = n.bitLength();
 		if (len <= 7) {
-			pushByte(n.byteValue() + 128);
+			pushByte((int) n.longValue() + 128);
 		} else if (len <= 64) {
 			long v = n.longValue();
 			while ((v & ~127L) != 0L) {
@@ -160,18 +161,20 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 			pushByte(128 + (int) v);
 		} else {
 			while (n.compareTo(ONE_TWO_SEVEN) > 0) {
-				pushByte(n.byteValue() & 127);
+				pushByte((int) (n.longValue() & 127));
 				n = n.shiftRight(7);
 			}
-			pushByte(n.byteValue() + 128);
+			pushByte((int) n.longValue() + 128);
 		}
 	}
 
 	@Override
-	public boolean add(BigInteger e) {
+	public boolean add(UInt e) {
 		if (isFull())
 			return false;
-		BigInteger delta = last == null ? e : e.subtract(last);
+		if (last != null && e.compareTo(last) <= 0)
+			return false;
+		UInt delta = last == null ? e : e.subtract(last);
 		if (delta.signum() <= 0)
 			return false;
 		++size;
@@ -187,11 +190,11 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 	}
 
 	@Override
-	public Iterator<BigInteger> iterator() {
+	public Iterator<UInt> iterator() {
 		return new Itr();
 	}
 
-	class Itr implements Iterator<BigInteger> {
+	class Itr implements Iterator<UInt> {
 		Itr() {
 			advance();
 		}
@@ -205,11 +208,11 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		}
 
 		byte[] buf = new byte[buffer.length];
-		BigInteger next, nonnull_next;
+		UInt next, nonnull_next;
 		long pos = 0;
 		int buf_len, buf_idx;
 
-		public static record State(BigInteger next, long pos, int buf_idx) {
+		public static record State(UInt next, long pos, int buf_idx) {
 
 		}
 
@@ -223,8 +226,8 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		}
 
 		@Override
-		public BigInteger next() {
-			BigInteger next = this.next;
+		public UInt next() {
+			UInt next = this.next;
 			advance();
 			return next;
 		}
@@ -270,7 +273,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 					}
 				}
 				v = buf[buf_idx++];
-				BigInteger delta = BigInteger.valueOf(127 & v).shiftLeft(k);
+				UInt delta = UInt.of(127 & v).shiftLeft(k);
 				nonnull_next = next = next == null ? delta : next.add(delta);
 			}
 		}
@@ -288,15 +291,15 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 		return LIMIT;
 	}
 
-	public static BigInteger[] EMPTY = new BigInteger[0];
+	public static UInt[] EMPTY = new UInt[0];
 	class LimitedSubCollection {
-		SoftReference<BigInteger[]> collected = new SoftReference<BigInteger[]>(EMPTY);
+		SoftReference<UInt[]> collected = new SoftReference<UInt[]>(EMPTY);
 
 		Itr.State state = null;
 
 		int limit_idx;
 
-		protected int findIndexGT(BigInteger[] array, int from, BigInteger limit) {
+		protected int findIndexGT(UInt[] array, int from, UInt limit) {
 			if (from == array.length || limit.compareTo(array[from]) < 0)
 				return from;
 			++from;
@@ -315,7 +318,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 			return b;
 		}
 
-		public Collection<BigInteger> collectUpTo(BigInteger limit_included) {
+		public Collection<UInt> collectUpTo(UInt limit_included) {
 			if (collected != null)
 				try {
 					var array = collected.get();
@@ -325,7 +328,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 						limit_idx = 0;
 					}
 					if (array.length == 0 || limit_included.compareTo(array[array.length - 1]) > 0) {
-						List<BigInteger> compl = new ArrayList<>();
+						List<UInt> compl = new ArrayList<>();
 
 						Itr itr = state == null ? new Itr() : new Itr(state);
 
@@ -339,15 +342,15 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 
 						int len = array.length;
 						array = Arrays.copyOf(array, len + compl.size());
-						for (BigInteger b : compl)
+						for (UInt b : compl)
 							array[len++] = b;
 						compl.clear();
-						collected = new SoftReference<BigInteger[]>(array);
+						collected = new SoftReference<UInt[]>(array);
 					}
 					limit_idx = findIndexGT(array, limit_idx, limit_included);
 					var final_array = array;
 					var final_size = limit_idx;
-					var ret = new AbstractList<BigInteger>() {
+					var ret = new AbstractList<UInt>() {
 						@Override
 						public int size() {
 							return final_size;
@@ -367,7 +370,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 						}
 
 						@Override
-						public BigInteger get(int index) {
+						public UInt get(int index) {
 							return final_array[index];
 						}
 					};
@@ -376,11 +379,11 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 					collected = null;
 				}
 
-			return new AbstractCollection<BigInteger>() {
+			return new AbstractCollection<UInt>() {
 				int size = -1;
 
 				@Override
-				public Iterator<BigInteger> iterator() {
+				public Iterator<UInt> iterator() {
 					return new Itr() {
 						@Override
 						public boolean hasNext() {
@@ -394,7 +397,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 					int n = size;
 					if (n < 0) {
 						n = 0;
-						for (Iterator<BigInteger> i = iterator(); i.hasNext() && n < Integer.MAX_VALUE; i.next())
+						for (Iterator<UInt> i = iterator(); i.hasNext() && n < Integer.MAX_VALUE; i.next())
 							++n;
 						size = n;
 					}
@@ -406,7 +409,7 @@ public class IncreasingBigIntegers extends AbstractCollection<BigInteger> implem
 
 	LimitedSubCollection subCol = new LimitedSubCollection();
 
-	synchronized public Collection<BigInteger> upTo(BigInteger limit_included) {
+	synchronized public Collection<UInt> upTo(UInt limit_included) {
 		return isEmpty() ? Collections.emptyList() : subCol.collectUpTo(limit_included);
 	}
 

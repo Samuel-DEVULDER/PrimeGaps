@@ -2,12 +2,12 @@ package primegap.sieve.wheel;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.math.BigInteger;
 import java.util.stream.IntStream;
 
 import primegap.sieve.AbstractSlidingWindowSieve;
-import primegap.util.IncreasingBigIntegers;
+import primegap.util.IncreasingUInts;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 public class ParallelPrimesWheelSieveGap extends AbstractWheelSieveGap {
 
@@ -31,8 +31,8 @@ public class ParallelPrimesWheelSieveGap extends AbstractWheelSieveGap {
 			}
 
 			@Override
-			protected void doMarkAllMultiples(BigInteger start, long[] tab, IncreasingBigIntegers primes,
-					BigInteger limit) {
+			protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes,
+					UInt limit) {
 				fillTab(tab, 0);
 				if (primes.isEmpty())
 					return;
@@ -40,7 +40,7 @@ public class ParallelPrimesWheelSieveGap extends AbstractWheelSieveGap {
 				assert Java.dbgTic();
 
 				var col = primes.upTo(limit);
-				var array = col.toArray(IncreasingBigIntegers.EMPTY);
+				var array = col.toArray(IncreasingUInts.EMPTY);
 
 				@SuppressWarnings("unused")
 				var stream = false ? IntStream.range(0, col.size()) : Java.shuffledRange(0, col.size());
@@ -71,7 +71,7 @@ public class ParallelPrimesWheelSieveGap extends AbstractWheelSieveGap {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 

@@ -3,13 +3,13 @@ package primegap;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import primegap.util.Java;
 import primegap.util.Machine;
+import primegap.util.math.UInt;
 
 /**
  * The IterativePrimeGap class is an implementation of a prime gap search
@@ -19,7 +19,7 @@ import primegap.util.Machine;
  * The class also includes a mechanism to track and print statistics about the
  * gaps found during the search when the program is stopped.
  * <p>
- * It uses {@link #nextPrimeImpl(BigInteger)} to find the next prime.
+ * It uses {@link #nextPrimeImpl(UInt)} to find the next prime.
  */
 public abstract class IterativePrimeGap extends AbstractPrimeGap {
 	public IterativePrimeGap() {
@@ -31,7 +31,7 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 		return gapCounts == null;
 	}
 
-	protected BigInteger fastForward(BigInteger P, int gap) {
+	protected UInt fastForward(UInt P, int gap) {
 		return P;
 	}
 
@@ -45,13 +45,13 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 	private String name;
 
 	@Override
-	protected BigInteger find(int gap, BigInteger P) {
+	protected UInt find(int gap, UInt P) {
 		try {
 			P = fastForward(P, gap);
-			BigInteger Q = nextPrime(P);
+			UInt Q = nextPrime(P);
 
 			int delta = 0;
-			while ((delta = Q.subtract(P).intValueExact()) < gap) {
+			while ((delta = gapBetween(P, Q)) < gap) {
 				if (countGap(P, delta)) {
 					return null;
 				}
@@ -115,7 +115,7 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 
 	public long[] gapCounts;
 
-	public record GapInfo(BigInteger prime, int gap, boolean certain) {
+	public record GapInfo(UInt prime, int gap, boolean certain) {
 	}
 
 	public GapInfo[] gapPrimes;
@@ -184,12 +184,12 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 		out.printf("%-4s  %" + countWidth + "s  %6s %6s%n", "gap", "prime", "digits", "merit");
 		String line = "-".repeat(6 + countWidth + 2 + 6 + 1 + 6);
 		out.printf("%s%n", line);
-		BigInteger prev = TWO;
+		UInt prev = TWO;
 		int max = gapPrimes.length;
 		while (--max >= 0 && gapPrimes[max] == null) {
 		}
 		for (int i = 1; i <= max; i++) {
-			BigInteger p = gapPrimes[i] == null ? null : gapPrimes[i].prime;
+			UInt p = gapPrimes[i] == null ? null : gapPrimes[i].prime;
 			boolean unsure = gapPrimes[i] == null ? false : !gapPrimes[i].certain;
 			boolean rec = false;
 			if (p != null) {
@@ -207,10 +207,10 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 	}
 
 	private boolean chkTimeout = true;
-	private BigInteger lastPrime = TWO;
+	private UInt lastPrime = TWO;
 	private int lastGap = 1;
 
-	synchronized private boolean countGap(BigInteger prime, int gap) {
+	synchronized private boolean countGap(UInt prime, int gap) {
 		lastPrime = prime;
 		lastGap = gap;
 
@@ -242,7 +242,7 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 		}
 	}
 
-	protected GapInfo newGapInfo(BigInteger prime, int gap) {
+	protected GapInfo newGapInfo(UInt prime, int gap) {
 		return new GapInfo(prime, gap, true);
 	}
 
@@ -261,5 +261,5 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 				", ", Java.toString(getPrimesCount() / secs), " p/s.", Java.CEOL, Java.CR);
 	}
 
-	abstract protected BigInteger nextPrimeImpl(BigInteger after);
+	abstract protected UInt nextPrimeImpl(UInt after);
 }

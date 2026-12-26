@@ -1,10 +1,9 @@
 package primegap.sieve.simd.parallel;
 
-import java.math.BigInteger;
-
 import primegap.sieve.AbstractSlidingWindowSieve;
 import primegap.sieve.simd.SIMDSieveGap;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 /**
  * ParallelSIMDSieveGap is a SieveGap implementation that combines SIMD
@@ -44,7 +43,7 @@ public class ParallelSIMDSieveGap extends SIMDSieveGap {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 

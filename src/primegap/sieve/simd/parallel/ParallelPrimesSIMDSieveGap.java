@@ -1,10 +1,9 @@
 package primegap.sieve.simd.parallel;
 
-import java.math.BigInteger;
-
 import primegap.sieve.AbstractSlidingWindowSieve;
 import primegap.sieve.SieveGap;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 public class ParallelPrimesSIMDSieveGap extends SieveGap.Parallel {
 	static boolean enabled = Java.SIMD.enable();
@@ -35,7 +34,7 @@ public class ParallelPrimesSIMDSieveGap extends SieveGap.Parallel {
 		}
 
 		@Override
-		protected BigInteger fastForward(BigInteger P, int gap) {
+		protected UInt fastForward(UInt P, int gap) {
 			return supplier.fastForward(P, gap, this::addPrimeCount);
 		}
 

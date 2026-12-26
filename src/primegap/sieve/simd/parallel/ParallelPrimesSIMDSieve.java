@@ -2,13 +2,13 @@ package primegap.sieve.simd.parallel;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
 import primegap.sieve.SieveGap;
 import primegap.sieve.simd.SIMDSlidingWindowSieve;
-import primegap.util.IncreasingBigIntegers;
+import primegap.util.IncreasingUInts;
+import primegap.util.math.UInt;
 
 /**
  * This classes mark all prime multiples in parallel thread. Atomicity is
@@ -39,14 +39,14 @@ class ParallelPrimesSIMDSieve extends SIMDSlidingWindowSieve {
 	}
 
 	@Override
-	protected void doMarkAllMultiples(BigInteger start, long[] tab, IncreasingBigIntegers primes, BigInteger limit) {
+	protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
 		final int thr = 96; // steps>512 --> no benefit of SIMD
 		if (primes.size() > thr) {
 			fillTab(tab, 0);
 			var col = primes.upTo(limit);
 
 			@SuppressWarnings("unchecked")
-			List<BigInteger> list = col instanceof List tmp ? tmp : new ArrayList<>(col);
+			List<UInt> list = col instanceof List tmp ? tmp : new ArrayList<>(col);
 
 
 			// sequential for low steps

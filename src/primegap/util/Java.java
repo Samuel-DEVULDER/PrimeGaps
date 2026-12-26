@@ -26,6 +26,7 @@ import java.util.stream.LongStream;
 
 import jdk.incubator.vector.VectorOperators;
 import jdk.incubator.vector.VectorOperators.Comparison;
+import primegap.util.math.UInt;
 
 /**
  * Various java utilities, such as finding subclasses of a class, enabling
@@ -422,7 +423,18 @@ public class Java {
 	}
 
 	public static String toString(Number N, String thousandsSep) {
-		String str = N.toString();
+		return groupDecimal(N.toString(), thousandsSep);
+	}
+
+	public static String toString(UInt N) {
+		return toString(N, " ");
+	}
+
+	public static String toString(UInt N, String thousandsSep) {
+		return groupDecimal(N.toString(), thousandsSep);
+	}
+
+	private static String groupDecimal(String str, String thousandsSep) {
 		int i = str.indexOf('.');
 		if (i < 0)
 			i = str.length();

@@ -1,6 +1,5 @@
 package primegap.sieve.simd;
 
-import java.math.BigInteger;
 import java.util.function.Consumer;
 
 import jdk.incubator.vector.LongVector;
@@ -10,6 +9,7 @@ import jdk.incubator.vector.VectorSpecies;
 import primegap.sieve.SieveGap;
 import primegap.sieve.SlidingWindowSieve;
 import primegap.util.Java;
+import primegap.util.math.UInt;
 
 /**
  * SIMD-optimized version of SlidingWindowSieve.
@@ -291,7 +291,7 @@ public class SIMDSlidingWindowSieve extends SlidingWindowSieve {
 		return LongVector.fromArray(LongVector.SPECIES_256, buf, 0);
 	}
 
-	public BigInteger fastForward(BigInteger P, int gap, Consumer<Integer> count) {
+	public UInt fastForward(UInt P, int gap, Consumer<Integer> count) {
 		if (primes.isFull() && last_tab != 0L) {
 			int last = (this.last >>> last_shift), step, stop;
 			VectorMask<Long> m;

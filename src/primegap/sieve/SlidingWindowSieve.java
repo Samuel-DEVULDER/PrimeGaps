@@ -1,12 +1,13 @@
 package primegap.sieve;
 
-import java.math.BigInteger;
 import java.util.stream.IntStream;
+
+import primegap.util.math.UInt;
 
 /**
  * This implementation is based on the classic Sieve of Eratosthenes algorithm,
  * but it is optimized for finding large primes starting from an arbitrary
- * BigInteger position. The sieve uses a sliding window approach, where a
+ * UInt position. The sieve uses a sliding window approach, where a
  * fixed-size bit array represents a range of numbers, and the algorithm marks
  * multiples of discovered primes as composite within that window. As the window
  * slides forward, new primes are discovered and used to mark their multiples in
@@ -72,7 +73,7 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 	 * 
 	 * @param p an odd prime number
 	 */
-	protected void markMultiplesOf(BigInteger start, long tab[], BigInteger p) {
+	protected void markMultiplesOf(UInt start, long tab[], UInt p) {
 		if (windowEndIsLong) {
 			markMultiplesOfLong(start.longValue(), tab, p.longValue());
 		} else {
@@ -80,24 +81,36 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 		}
 	}
 
-	protected void markMultiplesOfBigInt(BigInteger start, long tab[], BigInteger p) {
-		// Find offset to first multiple of p >= start
-		BigInteger n = start.remainder(p);
-		if (n.signum() > 0)
-			n = p.subtract(n);
-		// n = 0..p-1
-
-		// If n is even, advance to next odd multiple: n += p
-		// (since p is odd, p + even = odd)
-		if (n.testBit(0))
-			n = n.add(p);
-
-		// Skip if beyond range
-		if (n.compareTo(windowRange_bigint) >= 0)
-			return;
+	protected void markMultiplesOfBigInt(UInt start, long tab[], UInt p) {
+		long pl = p.longValue();
+		long n;
+		if (p.bitLength() <= 64) {
+			// Find offset to first multiple of p >= start
+			long r = start.mod(pl);
+			n = r == 0L ? 0L : pl - r;
+			// Skip even multiples: add p when the offset points to an even one
+			if ((n & 1L) != 0L) {
+				long adjusted = n + pl;
+				if (Long.compareUnsigned(adjusted, n) < 0)
+					return; // overflow far beyond the window range
+				n = adjusted;
+			}
+			// Skip if beyond range
+			if (Long.compareUnsigned(n, windowRange) >= 0)
+				return;
+		} else {
+			UInt nBig = start.remainder(p);
+			if (nBig.signum() > 0)
+				nBig = p.subtract(nBig);
+			if (nBig.testBit(0))
+				nBig = nBig.add(p);
+			if (nBig.compareTo(windowRange_bigint) >= 0)
+				return;
+			n = nBig.longValue();
+		}
 
 		// Convert to bit position
-		int bitPos = (n.intValue() >>> 1);
+		int bitPos = (int) (n >>> 1);
 
 		// Check if p is small enough to have multiple occurrences
 		// that is p < windowRange/2 = windowSize

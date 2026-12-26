@@ -1,6 +1,5 @@
 package primegap;
 
-import java.math.BigInteger;
 import java.util.Locale;
 import java.util.TreeMap;
 import java.util.concurrent.Executors;
@@ -9,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 
 import primegap.util.Java;
 import primegap.util.Machine;
+import primegap.util.MillerRabin;
+import primegap.util.math.UInt;
 
 /**
  * Base class for prime gap search implementations. It provides common utilities
@@ -21,11 +22,25 @@ public abstract class AbstractPrimeGap {
 		return gap <= 464 * 2; // 464;
 	}
 
-	static protected BigInteger v(long l) {
-		return BigInteger.valueOf(l);
+	static protected UInt v(long l) {
+		return UInt.of(l);
 	}
 
-	static protected BigInteger TWO = v(2), ONE = v(1), ZERO = v(0);
+	static protected UInt TWO = v(2), ONE = v(1), ZERO = v(0);
+
+	/**
+	 * Returns {@code Q - P} as an int, for {@code Q >= P}. Uses a primitive fast
+	 * path when both values share the same high limbs (common for close primes,
+	 * including large ones) to avoid allocating a UInt on the hot path.
+	 */
+	static protected int gapBetween(UInt P, UInt Q) {
+		assert Q.compareTo(P) >= 0 : "Q < P: " + Q + " < " + P;
+		UInt qh = Q.high();
+		UInt ph = P.high();
+		if (qh == ph || qh.equals(ph))
+			return Math.toIntExact(Q.low() - P.low());
+		return Math.toIntExact(Q.subtract(P).longValueExact());
+	}
 
 	static protected void printf(String fmt, Object... args) {
 		System.out.printf(Locale.ENGLISH, fmt, args);
@@ -33,8 +48,10 @@ public abstract class AbstractPrimeGap {
 
 	public final int MILLER_RABIN_PASSES = 5;
 
-	public boolean isPrime(BigInteger N) {
-		return N.isProbablePrime(MILLER_RABIN_PASSES);
+	public boolean isPrime(UInt N) {
+		if (N.bitLength() <= 63)
+			return MillerRabin.instance.isPrime(N.longValue(), false);
+		return N.toBigInteger().isProbablePrime(MILLER_RABIN_PASSES);
 	}
 
 	/**
@@ -43,8 +60,8 @@ public abstract class AbstractPrimeGap {
 	 * @return
 	 * @param N
 	 */
-	protected final BigInteger nextPrime(BigInteger N) {
-		BigInteger P = nextPrimeImpl(N);
+	protected final UInt nextPrime(UInt N) {
+		UInt P = nextPrimeImpl(N);
 		addPrimeCount(1);
 		return P;
 	}
@@ -56,27 +73,27 @@ public abstract class AbstractPrimeGap {
 	 * @param N a number
 	 * @return the next prime greater than N
 	 */
-	protected BigInteger nextPrimeImpl(BigInteger N) {
-		return N.nextProbablePrime();
+	protected UInt nextPrimeImpl(UInt N) {
+		return UInt.of(N.toBigInteger().nextProbablePrime());
 	}
 
-	protected BigInteger prevPrime(BigInteger N) {
+	protected UInt prevPrime(UInt N) {
 		if (isPrime(N))
 			return N;
 
-		BigInteger P = N;
+		UInt P = N;
 		// find *a* prime before N
-		for (BigInteger K = v(2); P.compareTo(N) >= 0; K = K.shiftLeft(1)) {
+		for (UInt K = v(2); P.compareTo(N) >= 0; K = K.shiftLeft(1)) {
 			P = nextPrimeImpl(N.subtract(K));
 		}
 		// find the *last* one before N
-		for (BigInteger Q = nextPrimeImpl(P); Q.compareTo(N) < 0; Q = nextPrimeImpl(Q)) {
+		for (UInt Q = nextPrimeImpl(P); Q.compareTo(N) < 0; Q = nextPrimeImpl(Q)) {
 			P = Q;
 		}
 		return P;
 	}
 
-	protected abstract BigInteger find(int gap, BigInteger after);
+	protected abstract UInt find(int gap, UInt after);
 
 	// --- Prime discovery rate tracking ---
 	private long primesCount = 0;
@@ -89,7 +106,7 @@ public abstract class AbstractPrimeGap {
 		return primesCount;
 	}
 
-	protected record Info(long time, BigInteger lastP, double best_merit, BigInteger best_P) {
+	protected record Info(long time, UInt lastP, double best_merit, UInt best_P) {
 	};
 
 	protected void stopping(Info info) {
@@ -127,7 +144,7 @@ public abstract class AbstractPrimeGap {
 	protected void searchGaps() {
 		ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
-		BigInteger P = v(2), best_P = P;
+		UInt P = v(2), best_P = P;
 		long total = 0;
 		double prev = 1;
 		double best_merit = 0;
@@ -143,15 +160,15 @@ public abstract class AbstractPrimeGap {
 				printf("%s: Searching gap >= %s...", name(), gap);
 
 				long time = System.nanoTime();
-				BigInteger P_ = find(gap, P);
+				UInt P_ = find(gap, P);
 				time = System.nanoTime() - time;
 
 				total += time;
 				if (P_ == null)
 					break;
 
-				BigInteger Q = nextPrimeImpl(P_);
-				int gap2 = Q.subtract(P_).intValueExact();
+				UInt Q = nextPrimeImpl(P_);
+				int gap2 = gapBetween(P_, Q);
 				foundGap(gap2, P_, Q);
 
 				synchronized (this) {
@@ -189,16 +206,16 @@ public abstract class AbstractPrimeGap {
 		}
 	}
 
-	protected void foundGap(int gap, BigInteger p, BigInteger q) {
+	protected void foundGap(int gap, UInt p, UInt q) {
 	}
 
-	protected boolean isValid(BigInteger p, int gap) {
+	protected boolean isValid(UInt p, int gap) {
 		Integer old = prime2Gap.put(p, gap);
-		boolean ok = old == null ? p == prime2Gap.lastKey() : old.equals(gap);
+		boolean ok = old == null ? p.compareTo(prime2Gap.lastKey()) == 0 : old.equals(gap);
 		return ok;
 	}
 
-	static TreeMap<BigInteger, Integer> prime2Gap = new TreeMap<>();
+	static TreeMap<UInt, Integer> prime2Gap = new TreeMap<>();
 	static {
 		prime2Gap.put(TWO, 1);
 	}
