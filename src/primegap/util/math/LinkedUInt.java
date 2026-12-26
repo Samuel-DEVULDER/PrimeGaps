@@ -4,19 +4,16 @@ import java.math.BigInteger;
 import java.util.Objects;
 
 /**
- * Canonical non-zero {@link UInt} implementation backed by a low unsigned
- * 64-bit limb and the higher limbs ({@link UInt#ZERO} when there is only one
- * limb).
+ * Canonical non-zero multi-limb {@link UInt} implementation backed by a low
+ * unsigned 64-bit limb and non-zero higher limbs.
  */
 record LinkedUInt(long low, UInt high) implements UInt {
-	private static final BigInteger TWO_POW_64 = BigInteger.ONE.shiftLeft(Long.SIZE);
-
 	LinkedUInt {
 		Objects.requireNonNull(high, "high");
 		if (high.signum() < 0)
 			throw new IllegalArgumentException("negative high limb");
-		if (high.signum() == 0 && low == 0L)
-			throw new IllegalArgumentException("non-canonical zero");
+		if (high.signum() == 0)
+			throw new IllegalArgumentException("single-limb value must use UInt64");
 	}
 
 	@Override
@@ -222,14 +219,8 @@ record LinkedUInt(long low, UInt high) implements UInt {
 	@Override
 	public BigInteger toBigInteger() {
 		if (high.signum() == 0)
-			return unsignedBig(low);
-		return high.toBigInteger().shiftLeft(Long.SIZE).add(unsignedBig(low));
-	}
-
-	private static BigInteger unsignedBig(long value) {
-		if (value >= 0L)
-			return BigInteger.valueOf(value);
-		return BigInteger.valueOf(value).add(TWO_POW_64);
+			return UInt64.unsignedBig(low);
+		return high.toBigInteger().shiftLeft(Long.SIZE).add(UInt64.unsignedBig(low));
 	}
 
 	@Override

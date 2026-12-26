@@ -8,9 +8,10 @@ import java.util.Objects;
  * the prime-gap engine.
  * <p>
  * Values are represented as a little-endian sequence of unsigned 64-bit limbs.
- * Zero is represented by the stateless {@link #ZERO} singleton; every other
- * value is a {@link LinkedUInt}. A {@code long} passed to a factory or
- * operation is interpreted as an unsigned 64-bit pattern.
+ * Zero is represented by the stateless {@link #ZERO} singleton, non-zero
+ * single-limb values by {@link UInt64}, and multi-limb values by
+ * {@link LinkedUInt}. A {@code long} passed to a factory or operation is
+ * interpreted as an unsigned 64-bit pattern.
  */
 public interface UInt extends Comparable<UInt> {
 
@@ -19,7 +20,7 @@ public interface UInt extends Comparable<UInt> {
 	
 	/** Wraps an unsigned 64-bit value (the bit pattern of {@code value}). */
 	static UInt of(long value) {
-		return value == 0L ? ZERO : new LinkedUInt(value, ZERO);
+		return value == 0L ? ZERO : new UInt64(value);
 	}
 
 	/**
@@ -31,8 +32,8 @@ public interface UInt extends Comparable<UInt> {
 	 */
 	static UInt of(UInt high, long low) {
 		Objects.requireNonNull(high, "high");
-		if (high.signum() == 0 && low == 0L)
-			return ZERO;
+		if (high == ZERO || high.signum() == 0)
+			return of(low);
 		return new LinkedUInt(low, high);
 	}
 
