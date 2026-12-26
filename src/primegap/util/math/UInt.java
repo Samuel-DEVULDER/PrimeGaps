@@ -15,136 +15,8 @@ import java.util.Objects;
 public interface UInt extends Comparable<UInt> {
 
 	/** The canonical zero value. */
-	UInt ZERO = new UInt() {
-		@Override
-		public int signum() {
-			return 0;
-		}
-
-		@Override
-		public long low() {
-			return 0L;
-		}
-
-		@Override
-		public UInt high() {
-			return this;
-		}
-
-		@Override
-		public int bitLength() {
-			return 0;
-		}
-
-		@Override
-		public boolean testBit(int bit) {
-			if (bit < 0)
-				throw new ArithmeticException("Negative bit address");
-			return false;
-		}
-
-		@Override
-		public UInt add(UInt other) {
-			Objects.requireNonNull(other, "other");
-			return other;
-		}
-
-		@Override
-		public UInt add(long value) {
-			return UInt.of(value);
-		}
-
-		@Override
-		public UInt subtract(UInt other) {
-			Objects.requireNonNull(other, "other");
-			if (other.signum() == 0)
-				return this;
-			throw new ArithmeticException("negative result");
-		}
-
-		@Override
-		public UInt subtract(long value) {
-			if (value == 0L)
-				return this;
-			throw new ArithmeticException("negative result");
-		}
-
-		@Override
-		public UInt shiftLeft(int bits) {
-			if (bits < 0)
-				throw new IllegalArgumentException("negative shift: " + bits);
-			return this;
-		}
-
-		@Override
-		public UInt shiftRight(int bits) {
-			if (bits < 0)
-				throw new IllegalArgumentException("negative shift: " + bits);
-			return this;
-		}
-
-		@Override
-		public long mod(long divisor) {
-			if (divisor == 0L)
-				throw new ArithmeticException("/ by zero");
-			return 0L;
-		}
-
-		@Override
-		public UInt remainder(UInt divisor) {
-			Objects.requireNonNull(divisor, "divisor");
-			if (divisor.signum() == 0)
-				throw new ArithmeticException("divisor == 0");
-			return this;
-		}
-
-		@Override
-		public UInt sqrt() {
-			return this;
-		}
-
-		@Override
-		public long longValue() {
-			return 0L;
-		}
-
-		@Override
-		public long longValueExact() {
-			return 0L;
-		}
-
-		@Override
-		public double doubleValue() {
-			return 0.0;
-		}
-
-		@Override
-		public BigInteger toBigInteger() {
-			return BigInteger.ZERO;
-		}
-
-		@Override
-		public int compareTo(UInt other) {
-			Objects.requireNonNull(other, "other");
-			return other.signum() == 0 ? 0 : -1;
-		}
-
-		@Override
-		public boolean equals(Object obj) {
-			return obj instanceof UInt other && other.signum() == 0;
-		}
-
-		@Override
-		public int hashCode() {
-			return 0;
-		}
-
-		@Override
-		public String toString() {
-			return "0";
-		}
-	};
-
+	UInt ZERO = new Zero();
+	
 	/** Wraps an unsigned 64-bit value (the bit pattern of {@code value}). */
 	static UInt of(long value) {
 		return value == 0L ? ZERO : new LinkedUInt(value, ZERO);
@@ -253,3 +125,133 @@ public interface UInt extends Comparable<UInt> {
 	/** Converts to {@link BigInteger} at a cold boundary. */
 	BigInteger toBigInteger();
 }
+
+class Zero implements UInt {
+	@Override
+	public int signum() {
+		return 0;
+	}
+
+	@Override
+	public long low() {
+		return 0L;
+	}
+
+	@Override
+	public UInt high() {
+		return this;
+	}
+
+	@Override
+	public int bitLength() {
+		return 0;
+	}
+
+	@Override
+	public boolean testBit(int bit) {
+		if (bit < 0)
+			throw new ArithmeticException("Negative bit address");
+		return false;
+	}
+
+	@Override
+	public UInt add(UInt other) {
+		Objects.requireNonNull(other, "other");
+		return other;
+	}
+
+	@Override
+	public UInt add(long value) {
+		return UInt.of(value);
+	}
+
+	@Override
+	public UInt subtract(UInt other) {
+		Objects.requireNonNull(other, "other");
+		if (other.signum() == 0)
+			return this;
+		throw new ArithmeticException("negative result");
+	}
+
+	@Override
+	public UInt subtract(long value) {
+		if (value == 0L)
+			return this;
+		throw new ArithmeticException("negative result");
+	}
+
+	@Override
+	public UInt shiftLeft(int bits) {
+		if (bits < 0)
+			throw new IllegalArgumentException("negative shift: " + bits);
+		return this;
+	}
+
+	@Override
+	public UInt shiftRight(int bits) {
+		if (bits < 0)
+			throw new IllegalArgumentException("negative shift: " + bits);
+		return this;
+	}
+
+	@Override
+	public long mod(long divisor) {
+		if (divisor == 0L)
+			throw new ArithmeticException("/ by zero");
+		return 0L;
+	}
+
+	@Override
+	public UInt remainder(UInt divisor) {
+		Objects.requireNonNull(divisor, "divisor");
+		if (divisor.signum() == 0)
+			throw new ArithmeticException("divisor == 0");
+		return this;
+	}
+
+	@Override
+	public UInt sqrt() {
+		return this;
+	}
+
+	@Override
+	public long longValue() {
+		return 0L;
+	}
+
+	@Override
+	public long longValueExact() {
+		return 0L;
+	}
+
+	@Override
+	public double doubleValue() {
+		return 0.0;
+	}
+
+	@Override
+	public BigInteger toBigInteger() {
+		return BigInteger.ZERO;
+	}
+
+	@Override
+	public int compareTo(UInt other) {
+		Objects.requireNonNull(other, "other");
+		return other.signum() == 0 ? 0 : -1;
+	}
+
+	@Override
+	public boolean equals(Object obj) {
+		return obj instanceof UInt other && other.signum() == 0;
+	}
+
+	@Override
+	public int hashCode() {
+		return 0;
+	}
+
+	@Override
+	public String toString() {
+		return "0";
+	}
+};
