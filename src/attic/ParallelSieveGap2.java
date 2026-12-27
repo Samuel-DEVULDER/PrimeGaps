@@ -1,6 +1,8 @@
 package attic;
 import java.util.concurrent.atomic.AtomicLongArray;
 
+import primegap.util.math.UInt;
+
 /*
  * "and" bitmasks..
  */
@@ -49,12 +51,13 @@ public class ParallelSieveGap2 extends SieveGap2 {
 		@Override
 		void markAllMultiples() {
 			final int small_thr = 127;
+			final UInt small = UInt.of(small_thr);
 
 			concurrent = false;
-			primes.stream().takeWhile(p -> p.intValue() <= small_thr).forEach(this::markMultiplesOf);
+			primes.stream().takeWhile(p -> p.compareTo(small) <= 0).forEach(this::markMultiplesOf);
 
 			concurrent = true;
-			var big = primes.stream().dropWhile(p -> p.intValue() <= small_thr).takeWhile(p -> p.compareTo(limit) <= 0)
+			var big = primes.stream().dropWhile(p -> p.compareTo(small) <= 0).takeWhile(p -> p.compareTo(limit) <= 0)
 					.toList();
 			big.parallelStream().forEach(this::markMultiplesOf);
 

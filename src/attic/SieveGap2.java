@@ -1,11 +1,10 @@
 package attic;
-import java.math.BigInteger;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 import primegap.naive.ParallelMillerRabinGap;
-import primegap.util.IncreasingBigIntegers;
+import primegap.util.IncreasingUInts;
+import primegap.util.math.UInt;
 
 public class SieveGap2 extends ParallelMillerRabinGap {
 
@@ -23,9 +22,9 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 	 * used to mark their multiples as composite in the current and future windows.
 	 * </p>
 	 */
-	static class SlidingWindowSieve2 implements Supplier<BigInteger> {
+	static class SlidingWindowSieve2 implements Supplier<UInt> {
 		/** Collection of all discovered primes, maintained in sorted order */
-		final IncreasingBigIntegers primes;
+		final IncreasingUInts primes;
 
 		/** Bit-packed array representing odd prime candidates in the current window */
 		final long[] tab;
@@ -33,32 +32,32 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 
 		/** Number of odd candidates represented (= tab.length * 64) */
 		final int windowSize;
-		final BigInteger windowSize_;
+		final UInt windowSize_;
 
 		/** Real range covered by the window (= tab.length * 128) */
 		final int windowRange;
-		final BigInteger windowRange_;
+		final UInt windowRange_;
 
-		static final BigInteger ZERO = i(0);
-		static final BigInteger ONE = i(1);
-		static final BigInteger TWO = i(2);
-		static final BigInteger THREE = i(3);
+		static final UInt ZERO = i(0);
+		static final UInt ONE = i(1);
+		static final UInt TWO = i(2);
+		static final UInt THREE = i(3);
 
 		/**
-		 * Convenience method to create BigInteger from int.
+		 * Convenience method to create UInt from int.
 		 * 
 		 * @param v the integer value
-		 * @return BigInteger representation of v
+		 * @return UInt representation of v
 		 */
-		static BigInteger i(int v) {
-			return BigInteger.valueOf(v & 0xFFFFFFFFL);
+		static UInt i(int v) {
+			return UInt.of(v & 0xFFFFFFFFL);
 		}
 
 		/** First odd number in the current window */
-		BigInteger start;
+		UInt start;
 		
 		/* sqrt(start+windowRange) */
-		BigInteger limit;
+		UInt limit;
 
 		/** Bit position of the last returned prime candidate (for iteration) */
 		int last;
@@ -75,7 +74,7 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 		public SlidingWindowSieve2(int size) {
 			size = Math.min(size, Integer.MAX_VALUE / 128); // safety
 
-			this.primes = new IncreasingBigIntegers(1 << 24); // 16Mb
+			this.primes = new IncreasingUInts(1 << 24); // 16Mb
 
 			this.windowSize = size * 64; // Number of bits/odd numbers
 			this.windowRange = size * 128; // Actual consecutive numbers covered
@@ -105,8 +104,9 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 			return primes.sizeLong();
 		}
 
-		public BigInteger getLastPrime() {
-			return Optional.ofNullable(primes.getLast()).orElse(ZERO);
+		public UInt getLastPrime() {
+			UInt last = primes.getLast();
+			return last == null ? ZERO : last;
 		}
 
 		/**
@@ -115,7 +115,7 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 		 * 
 		 * @param start the starting position (will be adjusted to next odd if even)
 		 */
-		public void setStart(BigInteger start) {
+		public void setStart(UInt start) {
 			// Ensure start is odd
 			if (start.testBit(0)) {
 				this.start = start;
@@ -152,9 +152,9 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 		 * 
 		 * @param p an odd prime number
 		 */
-		void markMultiplesOf(BigInteger p) {
+		void markMultiplesOf(UInt p) {
 			// Find offset to first multiple of p >= start
-			BigInteger n = start.remainder(p);
+			UInt n = start.remainder(p);
 			if (!n.equals(ZERO))
 				n = p.subtract(n);
 			// n = 0..p-1
@@ -169,7 +169,7 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 				return;
 
 			// Convert to bit position
-			int bitPos = (n.intValue() >>> 1);
+			int bitPos = (int) (n.longValueExact() >>> 1);
 			int i = bitPos >>> 6; // Index in tab array
 			int b = bitPos & 63; // Bit position within long
 
@@ -235,8 +235,8 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 		 * @return the next prime number
 		 */
 		@Override
-		public BigInteger get() {
-			BigInteger prime = THREE;
+		public UInt get() {
+			UInt prime = THREE;
 			if (primes.isEmpty()) {
 				setStart(prime);
 			} else {
@@ -265,8 +265,8 @@ public class SieveGap2 extends ParallelMillerRabinGap {
 	}
 
 	@Override
-	protected BigInteger nextPrimeImpl(BigInteger N) {
-		BigInteger Q = supplier.getLastPrime();
+	protected UInt nextPrimeImpl(UInt N) {
+		UInt Q = supplier.getLastPrime();
 		while (Q == null || Q.compareTo(N) <= 0) {
 			Q = supplier.get();
 		}
