@@ -124,7 +124,7 @@ public class Benchmark {
 		int longestName = hierarchy.values().stream().mapToInt(String::length).max().orElse(0);
 		Collection<Algo> col = new TreeSet<>();
 		int i = 0;
-		out.printf("Total = %d / Accepted  = %d / Duration = %ds / WS = %d%n", hierarchy.size(),
+		out.printf("Total = %d / Accepted = %d / Duration = %ds / WS = %d%n", hierarchy.size(),
 				hierarchy.keySet().stream().filter(this::accepts).count(), RUNTIME.toSeconds(),
 				SieveGap.defaultWindowSize);
 		double best_speed = 0;
