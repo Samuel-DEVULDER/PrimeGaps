@@ -1,7 +1,9 @@
 package primegap.sieve;
 
+import java.util.Arrays;
 import java.util.stream.IntStream;
 
+import primegap.util.IncreasingUInts;
 import primegap.util.math.UInt;
 
 /**
@@ -14,6 +16,28 @@ import primegap.util.math.UInt;
  * subsequent windows.
  */
 public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
+	/**
+	 * Primes at or above this value keep their bit offset from one window to the
+	 * next instead of recomputing {@code start % p} for every window.
+	 */
+	private static final long PERSISTENT_MIN_PRIME = 8192L;
+
+	/** Guards the persistent offset tables shared by prefetch and main marking. */
+	private final Object offsetLock = new Object();
+	/** Prime p for entry j (limit is restricted to 31 bits on this path). */
+	private int[] offsetPrimes = new int[0];
+	/** windowSize % p for p < windowSize, used to slide offsets without division. */
+	private int[] offsetSteps = new int[0];
+	/** Bit offset of the first odd multiple of p in the current window. */
+	private int[] offsetValues = new int[0];
+	/** Index in the offset tables of the first prime < PERSISTENT_MIN_PRIME. */
+	private int offsetBaseIndex = -1;
+	/** First offset table index with p >= windowSize, or -1 when none yet. */
+	private int offsetLargeIndex = -1;
+	private int offsetCount = 0;
+	private long offsetLastStart = 0L;
+	private boolean offsetLastValid = false;
+
 	/**
 	 * Constructs a new windowed sieve.
 	 * 
@@ -137,6 +161,184 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 			updateTab(tab, bitPos >>> 6, 1L << (bitPos & 63));
 		} else {
 			updateSeq(tab, bitPos, windowSize, p);
+		}
+	}
+
+	private static int firstBitOffset(long start, int p) {
+		long n = start % p;
+		if (n != 0L)
+			n = p - n;
+		if ((n & 1L) != 0L)
+			n += p;
+		return (int) (n >>> 1);
+	}
+
+	/**
+	 * Marks all multiples using persistent per-prime bit offsets once the prime
+	 * collection is complete. The classic path computes {@code start % p} for every
+	 * prime and every window; keeping offsets removes that division from medium
+	 * and large primes, which dominate the cost at large search starts.
+	 */
+	@Override
+	protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
+		if (!primes.isFull() || !windowEndIsLong || limit.bitLength() > 31) {
+			super.doMarkAllMultiples(start, tab, primes, limit);
+			return;
+		}
+		long startLow = start.longValue();
+		if (startLow < 0L) {
+			super.doMarkAllMultiples(start, tab, primes, limit);
+			return;
+		}
+		var col = primes.upTo(limit);
+		int count = col.size();
+		UInt[] array = col.toArray(IncreasingUInts.EMPTY);
+		if (count <= 0 || array == null || array.length < count) {
+			super.doMarkAllMultiples(start, tab, primes, limit);
+			return;
+		}
+
+		synchronized (offsetLock) {
+			fillTab(tab, 0);
+			if (offsetBaseIndex < 0) {
+				int i = 0;
+				while (i < count && array[i].longValue() < PERSISTENT_MIN_PRIME)
+					i++;
+				if (i == count) {
+					for (int k = 0; k < count; k++)
+						markMultiplesOfLong(startLow, tab, array[k].longValue());
+					return;
+				}
+				offsetBaseIndex = i;
+			}
+
+			int lowEnd = Math.min(count, offsetBaseIndex);
+			for (int k = 0; k < lowEnd; k++)
+				markMultiplesOfLong(startLow, tab, array[k].longValue());
+
+			int highCount = Math.max(0, count - offsetBaseIndex);
+			if (highCount == 0) {
+				offsetLastValid = false;
+				return;
+			}
+			if (offsetPrimes.length < highCount) {
+				int cap = Math.max(highCount, Math.max(4096, offsetPrimes.length * 2));
+				offsetPrimes = Arrays.copyOf(offsetPrimes, cap);
+				offsetSteps = Arrays.copyOf(offsetSteps, cap);
+				offsetValues = Arrays.copyOf(offsetValues, cap);
+			}
+
+			if (offsetCount == highCount && offsetLastValid && startLow - offsetLastStart == windowRange) {
+				markOffsetsForward(tab, highCount);
+				offsetLastStart = startLow;
+				return;
+			}
+
+			if (offsetCount > 0) {
+				long delta = startLow - offsetLastStart;
+				if (!offsetLastValid) {
+					recomputeOffsets(startLow, offsetCount);
+				} else if (delta == 0L) {
+					// Same window: offsets are already current.
+				} else if (delta % windowRange == 0L) {
+					shiftOffsets(startLow, delta / windowRange, offsetCount);
+				} else {
+					recomputeOffsets(startLow, offsetCount);
+				}
+			}
+			int oldCount = offsetCount;
+			for (int j = oldCount; j < highCount; j++) {
+				int p = (int) array[offsetBaseIndex + j].longValue();
+				offsetPrimes[j] = p;
+				if (p < windowSize) {
+					offsetSteps[j] = windowSize % p;
+				} else if (offsetLargeIndex < 0) {
+					offsetLargeIndex = j;
+				}
+				offsetValues[j] = firstBitOffset(startLow, p);
+			}
+			if (highCount > offsetCount)
+				offsetCount = highCount;
+			offsetLastStart = startLow;
+			offsetLastValid = true;
+			markOffsetsCurrent(tab, Math.min(highCount, offsetCount));
+		}
+	}
+
+	private void recomputeOffsets(long startLow, int n) {
+		for (int j = 0; j < n; j++)
+			offsetValues[j] = firstBitOffset(startLow, offsetPrimes[j]);
+	}
+
+	private void shiftOffsets(long startLow, long deltaK, int n) {
+		if (deltaK == 1L) {
+			for (int j = 0; j < n; j++) {
+				int p = offsetPrimes[j];
+				int step = p < windowSize ? offsetSteps[j] : windowSize;
+				int a = offsetValues[j] - step;
+				if (a < 0)
+					a += p;
+				offsetValues[j] = a;
+			}
+		} else if (deltaK == -1L) {
+			for (int j = 0; j < n; j++) {
+				int p = offsetPrimes[j];
+				int step = p < windowSize ? offsetSteps[j] : windowSize;
+				long a = (long) offsetValues[j] + step;
+				if (a >= p)
+					a -= p;
+				offsetValues[j] = (int) a;
+			}
+		} else if (deltaK > -8L && deltaK < 8L) {
+			int k = (int) Math.abs(deltaK);
+			int sign = deltaK > 0L ? -1 : 1;
+			for (int j = 0; j < n; j++) {
+				long p = offsetPrimes[j];
+				long step = p < windowSize ? offsetSteps[j] : windowSize;
+				long a = offsetValues[j];
+				for (int t = 0; t < k; t++) {
+					a += sign * step;
+					if (a < 0L)
+						a += p;
+					else if (a >= p)
+						a -= p;
+				}
+				offsetValues[j] = (int) a;
+			}
+		} else {
+			recomputeOffsets(startLow, n);
+		}
+	}
+
+	private void markOffsetsForward(long[] tab, int markCount) {
+		int largeIdx = offsetLargeIndex < 0 ? markCount : Math.min(offsetLargeIndex, markCount);
+		for (int j = 0; j < largeIdx; j++) {
+			int p = offsetPrimes[j];
+			int a = offsetValues[j] - offsetSteps[j];
+			if (a < 0)
+				a += p;
+			offsetValues[j] = a;
+			updateSeq(tab, a, windowSize, p);
+		}
+		for (int j = largeIdx; j < markCount; j++) {
+			int p = offsetPrimes[j];
+			int a = offsetValues[j] - windowSize;
+			if (a < 0)
+				a += p;
+			offsetValues[j] = a;
+			if (a < windowSize)
+				updateTab(tab, a >>> 6, 1L << (a & 63));
+		}
+	}
+
+	private void markOffsetsCurrent(long[] tab, int markCount) {
+		int largeIdx = offsetLargeIndex < 0 ? markCount : Math.min(offsetLargeIndex, markCount);
+		for (int j = 0; j < largeIdx; j++)
+			updateSeq(tab, offsetValues[j], windowSize, offsetPrimes[j]);
+		for (int j = largeIdx; j < markCount; j++) {
+			int a = offsetValues[j];
+			if (a < windowSize)
+				updateTab(tab, a >>> 6, 1L << (a & 63));
 		}
 	}
 
