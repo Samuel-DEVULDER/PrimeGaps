@@ -32,7 +32,7 @@ public class ParallelPrimesSieveGap extends SieveGap.Parallel {
 
 		@Override
 		protected UInt fastForward(UInt P, int gap) {
-			return supplier.fastForward(P, gap, this::addPrimeCount);
+			return supplier.fastForward(P, gap, primeCountConsumer);
 		}
 
 		public static void main(String[] args) {

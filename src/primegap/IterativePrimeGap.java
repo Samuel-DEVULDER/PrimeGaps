@@ -206,11 +206,13 @@ public abstract class IterativePrimeGap extends AbstractPrimeGap {
 		out.printf("%s%n", line);
 	}
 
-	private boolean chkTimeout = true;
-	private UInt lastPrime = TWO;
-	private int lastGap = 1;
+	// Volatile fields avoid monitor synchronization on countGap(), which runs once
+	// per prime gap; periodicInfo() reads them from the scheduler thread.
+	private volatile boolean chkTimeout = true;
+	private volatile UInt lastPrime = TWO;
+	private volatile int lastGap = 1;
 
-	synchronized private boolean countGap(UInt prime, int gap) {
+	private boolean countGap(UInt prime, int gap) {
 		lastPrime = prime;
 		lastGap = gap;
 

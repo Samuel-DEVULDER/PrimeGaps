@@ -13,6 +13,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 import primegap.util.math.UInt;
 
@@ -148,24 +150,24 @@ public class IncreasingUInts extends AbstractCollection<UInt> implements Collect
 		}
 	}
 
-	void push(UInt n) throws IOException {
-		int len = n.bitLength();
-		if (len <= 7) {
-			pushByte((int) n.longValue() + 128);
-		} else if (len <= 64) {
-			long v = n.longValue();
-			while ((v & ~127L) != 0L) {
-				pushByte((int) (v & 127));
-				v >>>= 7;
-			}
-			pushByte(128 + (int) v);
-		} else {
-			while (n.compareTo(ONE_TWO_SEVEN) > 0) {
-				pushByte((int) (n.longValue() & 127));
-				n = n.shiftRight(7);
-			}
-			pushByte((int) n.longValue() + 128);
+	void pushLong(long n) throws IOException {
+		while ((n & ~127L) != 0L) {
+			pushByte((int) (n & 127L));
+			n >>>= 7;
 		}
+		pushByte(128 + (int) n);
+	}
+
+	void push(UInt n) throws IOException {
+		if (n.high() == UInt.ZERO) {
+			pushLong(n.low());
+			return;
+		}
+		while (n.compareTo(ONE_TWO_SEVEN) > 0) {
+			pushByte((int) (n.longValue() & 127));
+			n = n.shiftRight(7);
+		}
+		pushByte((int) n.longValue() + 128);
 	}
 
 	@Override
@@ -174,6 +176,19 @@ public class IncreasingUInts extends AbstractCollection<UInt> implements Collect
 			return false;
 		if (last != null && e.compareTo(last) <= 0)
 			return false;
+		if (last != null && e.high() == UInt.ZERO && last.high() == UInt.ZERO) {
+			long delta = e.low() - last.low();
+			++size;
+			if (first == null)
+				first = e;
+			last = e;
+			try {
+				pushLong(delta);
+			} catch (IOException ex) {
+				throw new RuntimeException(ex);
+			}
+			return true;
+		}
 		UInt delta = last == null ? e : e.subtract(last);
 		if (delta.signum() <= 0)
 			return false;
@@ -354,6 +369,13 @@ public class IncreasingUInts extends AbstractCollection<UInt> implements Collect
 						@Override
 						public int size() {
 							return final_size;
+						}
+
+						@Override
+						public void forEach(Consumer<? super UInt> action) {
+							Objects.requireNonNull(action);
+							for (int i = 0; i < final_size; i++)
+								action.accept(final_array[i]);
 						}
 
 						@SuppressWarnings("unchecked")

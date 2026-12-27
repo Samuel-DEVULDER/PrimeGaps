@@ -4,6 +4,7 @@ import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 import primegap.IterativePrimeGap;
 import primegap.util.Machine;
@@ -67,6 +68,7 @@ public class SieveGap extends IterativePrimeGap {
 
 	public static int defaultWindowSize = -1;
 	protected AbstractSlidingWindowSieve supplier;
+	protected final Consumer<Integer> primeCountConsumer = this::addPrimeCount;
 
 	@Override
 	protected String name() {
@@ -220,7 +222,7 @@ public class SieveGap extends IterativePrimeGap {
 
 		@Override
 		protected UInt fastForward(UInt P, int gap) {
-			return supplier.fastForward(P, gap, this::addPrimeCount);
+			return supplier.fastForward(P, gap, primeCountConsumer);
 		}
 
 		public static void main(String[] args) {

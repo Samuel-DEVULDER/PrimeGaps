@@ -11,6 +11,7 @@ import java.util.Objects;
  */
 record UInt64(long low) implements UInt {
 	private static final BigInteger TWO_POW_64 = BigInteger.ONE.shiftLeft(Long.SIZE);
+	static final UInt64 ONE = new UInt64(1L);
 
 	UInt64 {
 		if (low == 0L)
@@ -41,6 +42,12 @@ record UInt64(long low) implements UInt {
 
 	@Override
 	public UInt add(UInt other) {
+		if (other instanceof UInt64 o) {
+			long r = low + o.low;
+			if (Long.compareUnsigned(r, low) < 0)
+				return new LinkedUInt(r, ONE);
+			return new UInt64(r);
+		}
 		Objects.requireNonNull(other, "other");
 		if (other.signum() == 0)
 			return this;
@@ -58,19 +65,27 @@ record UInt64(long low) implements UInt {
 			return this;
 		long r = low + value;
 		if (Long.compareUnsigned(r, low) < 0)
-			return UInt.of(UInt.of(1L), r);
-		return UInt.of(r);
+			return new LinkedUInt(r, ONE);
+		return new UInt64(r);
 	}
 
 	@Override
 	public UInt subtract(UInt other) {
+		if (other instanceof UInt64 o) {
+			long otherLow = o.low;
+			if (Long.compareUnsigned(low, otherLow) < 0)
+				throw new ArithmeticException("negative result");
+			long r = low - otherLow;
+			return r == 0L ? UInt.ZERO : new UInt64(r);
+		}
 		Objects.requireNonNull(other, "other");
 		if (other.signum() == 0)
 			return this;
 		long otherLow = other.low();
 		if (other.high().signum() != 0 || Long.compareUnsigned(low, otherLow) < 0)
 			throw new ArithmeticException("negative result");
-		return UInt.of(low - otherLow);
+		long r = low - otherLow;
+		return r == 0L ? UInt.ZERO : new UInt64(r);
 	}
 
 	@Override
@@ -79,7 +94,8 @@ record UInt64(long low) implements UInt {
 			return this;
 		if (Long.compareUnsigned(low, value) < 0)
 			throw new ArithmeticException("negative result");
-		return UInt.of(low - value);
+		long r = low - value;
+		return r == 0L ? UInt.ZERO : new UInt64(r);
 	}
 
 	@Override
@@ -92,10 +108,10 @@ record UInt64(long low) implements UInt {
 			long newLow = low << bits;
 			long carry = low >>> (Long.SIZE - bits);
 			if (carry == 0L)
-				return UInt.of(newLow);
-			return UInt.of(UInt.of(carry), newLow);
+				return new UInt64(newLow);
+			return new LinkedUInt(newLow, new UInt64(carry));
 		}
-		return UInt.of(shiftLeft(bits - Long.SIZE), 0L);
+		return new LinkedUInt(0L, shiftLeft(bits - Long.SIZE));
 	}
 
 	@Override
@@ -104,8 +120,10 @@ record UInt64(long low) implements UInt {
 			throw new IllegalArgumentException("negative shift: " + bits);
 		if (bits == 0)
 			return this;
-		if (bits < Long.SIZE)
-			return UInt.of(low >>> bits);
+		if (bits < Long.SIZE) {
+			long r = low >>> bits;
+			return r == 0L ? UInt.ZERO : new UInt64(r);
+		}
 		return UInt.ZERO;
 	}
 
@@ -137,7 +155,7 @@ record UInt64(long low) implements UInt {
 			--x;
 		while (squareCompare(x + 1L, n) <= 0)
 			++x;
-		return UInt.of(x);
+		return new UInt64(x);
 	}
 
 	/** Compares x^2 to n, both unsigned 64-bit values. */
@@ -181,7 +199,11 @@ record UInt64(long low) implements UInt {
 
 	@Override
 	public int compareTo(UInt other) {
+		if (other instanceof UInt64 o)
+			return Long.compareUnsigned(low, o.low);
 		Objects.requireNonNull(other, "other");
+		if (other.signum() == 0)
+			return 1;
 		if (other.high().signum() != 0)
 			return -1;
 		return Long.compareUnsigned(low, other.low());
