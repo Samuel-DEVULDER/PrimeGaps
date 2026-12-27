@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import primegap.sieve.SieveGap;
 import primegap.sieve.wheel.AbstractWheelSieveGap;
+import primegap.sieve.wheel.ParallelPrimesWheelSieveGap;
 import primegap.util.Java;
 import primegap.util.Machine;
 import primegap.util.NullStream;
@@ -217,6 +218,7 @@ public class Benchmark {
 			System.out.printf(Locale.ENGLISH, "WS = %d (%dkb)", SieveGap.defaultWindowSize,
 					SieveGap.defaultWindowSize / (1024 / Long.BYTES));
 			for (Class<? extends SieveGap> cls : classes) {
+				if(cls==null) continue;
 				System.out.printf(Locale.ENGLISH, " ... %s ", cls.getName().replaceFirst("^.*\\.",""));
 				double speed = bench.benchmark(cls, bench.RUNTIME).speed();
 				System.out.printf(Locale.ENGLISH, "= %,.1f p/s", speed);
@@ -254,8 +256,10 @@ public class Benchmark {
 
 			String duration = args.length > 0 ? args[0] : "90";
 			//findBestWindowSize(duration, //
+			//		ParallelPrimesWheelSieveGap.FF.DB.class, //
 			//		primegap.sieve.SieveGap.FF.class, //
-			//		primegap.sieve.parallel.ParallelPrimesSieveGap.FF.class);
+			//		primegap.sieve.parallel.ParallelPrimesSieveGap.FF.class
+			//		null);
 			//System.out.println();
 
 			// SieveGap.defaultWindowSize = 32768;
