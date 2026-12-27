@@ -25,15 +25,15 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 	/** Guards the persistent offset tables shared by prefetch and main marking. */
 	private final Object offsetLock = new Object();
 	/** Prime p for entry j (limit is restricted to 31 bits on this path). */
-	private int[] offsetPrimes = new int[0];
+	protected int[] offsetPrimes = new int[0];
 	/** windowSize % p for p < windowSize, used to slide offsets without division. */
-	private int[] offsetSteps = new int[0];
+	protected int[] offsetSteps = new int[0];
 	/** Bit offset of the first odd multiple of p in the current window. */
-	private int[] offsetValues = new int[0];
+	protected int[] offsetValues = new int[0];
 	/** Index in the offset tables of the first prime < PERSISTENT_MIN_PRIME. */
 	private int offsetBaseIndex = -1;
 	/** First offset table index with p >= windowSize, or -1 when none yet. */
-	private int offsetLargeIndex = -1;
+	protected int offsetLargeIndex = -1;
 	private int offsetCount = 0;
 	private long offsetLastStart = 0L;
 	private boolean offsetLastValid = false;
@@ -181,22 +181,32 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 	 */
 	@Override
 	protected void doMarkAllMultiples(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
-		if (!primes.isFull() || !windowEndIsLong || limit.bitLength() > 31) {
-			super.doMarkAllMultiples(start, tab, primes, limit);
+		if (tryMarkPersistent(start, tab, primes, limit))
 			return;
-		}
+		super.doMarkAllMultiples(start, tab, primes, limit);
+	}
+
+	/**
+	 * Tries to fill {@code tab} using persistent per-prime offsets.
+	 *
+	 * @return {@code true} when the window was fully marked, {@code false} when
+	 *         the classic path must be used
+	 */
+	protected final boolean tryMarkPersistent(UInt start, long[] tab, IncreasingUInts primes, UInt limit) {
+		// Persistent offsets pay off once primes >= windowSize (single mark per
+		// window) dominate; when limit <= windowSize every prime is re-marked many
+		// times per window and the offset table only adds overhead.
+		if (!primes.isFull() || !windowEndIsLong || limit.bitLength() > 31
+				|| limit.compareTo(windowSize_bigint) <= 0)
+			return false;
 		long startLow = start.longValue();
-		if (startLow < 0L) {
-			super.doMarkAllMultiples(start, tab, primes, limit);
-			return;
-		}
+		if (startLow < 0L)
+			return false;
 		var col = primes.upTo(limit);
 		int count = col.size();
 		UInt[] array = col.toArray(IncreasingUInts.EMPTY);
-		if (count <= 0 || array == null || array.length < count) {
-			super.doMarkAllMultiples(start, tab, primes, limit);
-			return;
-		}
+		if (count <= 0 || array == null || array.length < count)
+			return false;
 
 		synchronized (offsetLock) {
 			fillTab(tab, 0);
@@ -205,21 +215,19 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 				while (i < count && array[i].longValue() < PERSISTENT_MIN_PRIME)
 					i++;
 				if (i == count) {
-					for (int k = 0; k < count; k++)
-						markMultiplesOfLong(startLow, tab, array[k].longValue());
-					return;
+					markSmallPrimes(startLow, tab, array, count);
+					return true;
 				}
 				offsetBaseIndex = i;
 			}
 
 			int lowEnd = Math.min(count, offsetBaseIndex);
-			for (int k = 0; k < lowEnd; k++)
-				markMultiplesOfLong(startLow, tab, array[k].longValue());
+			markSmallPrimes(startLow, tab, array, lowEnd);
 
 			int highCount = Math.max(0, count - offsetBaseIndex);
 			if (highCount == 0) {
 				offsetLastValid = false;
-				return;
+				return true;
 			}
 			if (offsetPrimes.length < highCount) {
 				int cap = Math.max(highCount, Math.max(4096, offsetPrimes.length * 2));
@@ -231,7 +239,7 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 			if (offsetCount == highCount && offsetLastValid && startLow - offsetLastStart == windowRange) {
 				markOffsetsForward(tab, highCount);
 				offsetLastStart = startLow;
-				return;
+				return true;
 			}
 
 			if (offsetCount > 0) {
@@ -262,7 +270,13 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 			offsetLastStart = startLow;
 			offsetLastValid = true;
 			markOffsetsCurrent(tab, Math.min(highCount, offsetCount));
+			return true;
 		}
+	}
+
+	protected void markSmallPrimes(long startLow, long[] tab, UInt[] array, int count) {
+		for (int k = 0; k < count; k++)
+			markMultiplesOfLong(startLow, tab, array[k].longValue());
 	}
 
 	private void recomputeOffsets(long startLow, int n) {
@@ -310,7 +324,7 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 		}
 	}
 
-	private void markOffsetsForward(long[] tab, int markCount) {
+	protected void markOffsetsForward(long[] tab, int markCount) {
 		int largeIdx = offsetLargeIndex < 0 ? markCount : Math.min(offsetLargeIndex, markCount);
 		for (int j = 0; j < largeIdx; j++) {
 			int p = offsetPrimes[j];
@@ -331,7 +345,7 @@ public class SlidingWindowSieve extends AbstractSlidingWindowSieve {
 		}
 	}
 
-	private void markOffsetsCurrent(long[] tab, int markCount) {
+	protected void markOffsetsCurrent(long[] tab, int markCount) {
 		int largeIdx = offsetLargeIndex < 0 ? markCount : Math.min(offsetLargeIndex, markCount);
 		for (int j = 0; j < largeIdx; j++)
 			updateSeq(tab, offsetValues[j], windowSize, offsetPrimes[j]);
