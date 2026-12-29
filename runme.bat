@@ -76,12 +76,13 @@ if not errorlevel 1 (
 if "%IS_GRAAL%"=="1" (
     echo [Mode] Oracle GraalVM
     :: VectorAPISupport and OptimizeExceptionPaths no longer exist in GraalVM 25 and abort startup.
-    set JIT=-Djdk.graal.CompilerConfiguration=enterprise -Djdk.graal.VectorizeSIMD=true -Djdk.graal.LoopUnswitch=true -XX:+EnableVectorSupport
+    :: measured at 1e15+1 vs GraalVM defaults; VectorizeSIMD is not a GraalVM 25 property and LoopUnswitch defaults to true.
+    set JIT=-Djdk.graal.CompilerConfiguration=enterprise -XX:+EnableVectorSupport
     goto :select_class
 )
 if "%IS_ORACLE23%"=="1" (
     echo [Mode] Oracle JDK %JAVA_MAJOR% - embedded Graal JIT
-    set JIT=-XX:+UseGraalJIT -Djdk.graal.VectorizeSIMD=true -XX:+EnableVectorSupport
+    set JIT=-XX:+UseGraalJIT -XX:+EnableVectorSupport
     goto :select_class
 )
 if "%IS_OPENJ9%"=="1" (

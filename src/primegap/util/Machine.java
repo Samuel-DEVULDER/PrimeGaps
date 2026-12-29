@@ -12,6 +12,7 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.lang.management.ManagementFactory;
+import java.lang.management.RuntimeMXBean;
 import java.lang.management.ThreadMXBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,6 +36,12 @@ public class Machine {
 				System.getProperty("os.arch"));
 		out.printf("JVM     : %s %s (%s)%n", System.getProperty("java.vm.name"), System.getProperty("java.version"),
 				System.getProperty("java.vm.vendor"));
+		String vendorVersion = System.getProperty("java.vendor.version");
+		if (vendorVersion != null && !vendorVersion.isBlank())
+			out.printf("Vendor  : %s%n", vendorVersion);
+		RuntimeMXBean jvmMeta = ManagementFactory.getRuntimeMXBean();
+		out.printf("VM args : %s%n",
+				jvmMeta.getInputArguments().isEmpty() ? "(none)" : String.join(" ", jvmMeta.getInputArguments()));
 		out.printf("CPUs    : %d%n", rt.availableProcessors());
 		out.printf("RAM     : %.1f GB total%n", rt.maxMemory() / 1e9);
 		printCpuModel(out);
